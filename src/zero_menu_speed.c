@@ -1,0 +1,266 @@
+/*
+ * ZeroMenuSpeed - menu animation speed-up for "The Legend of Heroes: Trails from Zero" (Steam, x64)
+ *
+ * Loaded as a proxy xinput9_1_0.dll placed next to the game executable.
+ * Forwards XInputGetState / XInputSetState to the real system DLL, and on load
+ * patches the places where menu/window animation code reads the per-frame
+ * delta time (milliseconds, WORD at [frameTimer+0xB0]) so that those reads
+ * return delta * Multiplier. Only menu animation code is affected; field,
+ * battle actions, events and audio keep their normal speed.
+ *
+ * Freestanding build (no CRT, no Windows SDK headers).
+ */
+
+typedef unsigned char      u8;
+typedef unsigned short     u16;
+typedef unsigned int       u32;
+typedef unsigned long long u64;
+typedef int                BOOL;
+typedef unsigned long      DWORD;
+typedef void              *HANDLE;
+typedef void              *HMODULE;
+typedef u64                SIZE_T;
+typedef long long          INT_PTR;
+
+#ifndef ZMS_TEST
+#define WINAPI __stdcall
+#define DLLIMPORT __declspec(dllimport)
+#define DLLEXPORT __declspec(dllexport)
+#else /* host-side unit test build */
+#define WINAPI
+#define DLLIMPORT
+#define DLLEXPORT
+#endif
+
+#define DLL_PROCESS_ATTACH 1
+#define MEM_COMMIT  0x1000
+#define MEM_RESERVE 0x2000
+#define PAGE_EXECUTE_READWRITE 0x40
+#define GENERIC_WRITE 0x40000000
+#define FILE_SHARE_READ 1
+#define CREATE_ALWAYS 2
+#define FILE_ATTRIBUTE_NORMAL 0x80
+#define INVALID_HANDLE_VALUE ((HANDLE)(INT_PTR)-1)
+
+DLLIMPORT HMODULE WINAPI GetModuleHandleA(const char *);
+DLLIMPORT HMODULE WINAPI LoadLibraryA(const char *);
+DLLIMPORT void *  WINAPI GetProcAddress(HMODULE, const char *);
+DLLIMPORT DWORD   WINAPI GetModuleFileNameA(HMODULE, char *, DWORD);
+DLLIMPORT DWORD   WINAPI GetSystemDirectoryA(char *, DWORD);
+DLLIMPORT DWORD   WINAPI GetPrivateProfileStringA(const char *, const char *, const char *, char *, DWORD, const char *);
+DLLIMPORT void *  WINAPI VirtualAlloc(void *, SIZE_T, DWORD, DWORD);
+DLLIMPORT BOOL    WINAPI VirtualProtect(void *, SIZE_T, DWORD, DWORD *);
+DLLIMPORT BOOL    WINAPI FlushInstructionCache(HANDLE, const void *, SIZE_T);
+DLLIMPORT HANDLE  WINAPI GetCurrentProcess(void);
+DLLIMPORT BOOL    WINAPI DisableThreadLibraryCalls(HMODULE);
+DLLIMPORT HANDLE  WINAPI CreateFileA(const char *, DWORD, DWORD, void *, DWORD, DWORD, HANDLE);
+DLLIMPORT BOOL    WINAPI WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
+DLLIMPORT BOOL    WINAPI CloseHandle(HANDLE);
+
+/* ---------- tiny libc replacements ---------- */
+void *memset(void *d, int c, SIZE_T n) { u8 *p = d; while (n--) *p++ = (u8)c; return d; }
+void *memcpy(void *d, const void *s, SIZE_T n) { u8 *p = d; const u8 *q = s; while (n--) *p++ = *q++; return d; }
+static int str_len(const char *s) { int n = 0; while (s[n]) n++; return n; }
+static void str_cat(char *d, const char *s) { d += str_len(d); while ((*d++ = *s++)); }
+static void str_cpy(char *d, const char *s) { while ((*d++ = *s++)); }
+
+/* ---------- logging ---------- */
+static HANDLE g_log = INVALID_HANDLE_VALUE;
+static void log_s(const char *s) {
+    DWORD w;
+    if (g_log != INVALID_HANDLE_VALUE) WriteFile(g_log, s, (DWORD)str_len(s), &w, 0);
+}
+static void log_hex(u64 v) {
+    char b[19]; int i;
+    b[0] = '0'; b[1] = 'x';
+    for (i = 0; i < 16; i++) b[2 + i] = "0123456789ABCDEF"[(v >> (60 - 4 * i)) & 15];
+    b[18] = 0;
+    log_s(b);
+}
+static void log_dec(u32 v) {
+    char b[12]; int i = 11; b[i] = 0;
+    do { b[--i] = (char)('0' + v % 10); v /= 10; } while (v);
+    log_s(b + i);
+}
+
+/* ---------- config ---------- */
+static char g_dir[600];  /* folder of this DLL, with trailing backslash */
+static char g_ini[640];
+
+static void init_paths(HMODULE self) {
+    int i, last = -1;
+    GetModuleFileNameA(self, g_dir, 520);
+    for (i = 0; g_dir[i]; i++) if (g_dir[i] == '\\' || g_dir[i] == '/') last = i;
+    g_dir[last + 1] = 0;
+    str_cpy(g_ini, g_dir);
+    str_cat(g_ini, "ZeroMenuSpeed.ini");
+}
+
+static int ini_int(const char *sec, const char *key, int def) {
+    char b[32]; int v = 0, neg = 0, i = 0;
+    if (!GetPrivateProfileStringA(sec, key, "", b, sizeof b, g_ini) || !b[0]) return def;
+    while (b[i] == ' ') i++;
+    if (b[i] == '-') { neg = 1; i++; }
+    if (b[i] < '0' || b[i] > '9') return def;
+    while (b[i] >= '0' && b[i] <= '9') v = v * 10 + (b[i++] - '0');
+    return neg ? -v : v;
+}
+
+/* parse "2.5" -> 640 (fixed point, x256) */
+static u32 ini_mult256(const char *sec, const char *key, u32 def) {
+    char b[32]; u32 ip = 0, frac = 0, scale = 1; int i = 0;
+    if (!GetPrivateProfileStringA(sec, key, "", b, sizeof b, g_ini) || !b[0]) return def;
+    while (b[i] == ' ') i++;
+    if (b[i] < '0' || b[i] > '9') return def;
+    while (b[i] >= '0' && b[i] <= '9') ip = ip * 10 + (u32)(b[i++] - '0');
+    if (b[i] == '.') {
+        i++;
+        while (b[i] >= '0' && b[i] <= '9' && scale < 10000) { frac = frac * 10 + (u32)(b[i++] - '0'); scale *= 10; }
+    }
+    if (ip > 100) ip = 100;
+    return ip * 256 + (frac * 256 + scale / 2) / scale;
+}
+
+/* ---------- patch sites ----------
+ * Each site is a 7-byte "movzx eax, word ptr [reg+0B0h]" reading the frame delta (ms).
+ * It is replaced by "call stub ; nop ; nop". The stub re-executes the original
+ * instruction, then does eax = (eax * mult256) >> 8 and returns.
+ * Flags are clobbered, which was verified safe at every site (the next instructions
+ * set flags before reading them).
+ */
+typedef struct {
+    u32 rva;
+    u8  orig[7];
+    const char *key;    /* ini key in [Targets] */
+    const char *desc;
+} Site;
+
+static const Site g_sites[] = {
+    { 0x284681, {0x0F,0xB7,0x82,0xB0,0x00,0x00,0x00}, "WindowFade",  "window fade in/out (most menu windows)" },
+    { 0x1ECA49, {0x0F,0xB7,0x82,0xB0,0x00,0x00,0x00}, "CampTop",     "camp top menu slide-in/out (CCampTopMenu)" },
+    { 0x1ED8FA, {0x0F,0xB7,0x81,0xB0,0x00,0x00,0x00}, "CampMenu",    "camp menu item fade (CCampMenu)" },
+    { 0x292769, {0x0F,0xB7,0x82,0xB0,0x00,0x00,0x00}, "CampSubAnim", "camp menu sub-animation (eased slide)" },
+    { 0x1FBFC5, {0x0F,0xB7,0x82,0xB0,0x00,0x00,0x00}, "SystemMenu",  "system / note / shop top menus" },
+    { 0x1E27FF, {0x0F,0xB7,0x82,0xB0,0x00,0x00,0x00}, "ExtraMenu",   "extra / record menus" },
+};
+#define NSITES (sizeof g_sites / sizeof g_sites[0])
+
+static u8 *alloc_near(u8 *base) {
+    u64 a;
+    /* try below the image first, then above, in 64 KB steps, within ~1.5 GB */
+    for (a = ((u64)base - 0x10000) & ~0xFFFFull; a > (u64)base - 0x60000000ull; a -= 0x10000) {
+        u8 *p = VirtualAlloc((void *)a, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+        if (p) return p;
+    }
+    for (a = ((u64)base + 0x01000000) & ~0xFFFFull; a < (u64)base + 0x60000000ull; a += 0x10000) {
+        u8 *p = VirtualAlloc((void *)a, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+        if (p) return p;
+    }
+    return 0;
+}
+
+static int bytes_eq(const u8 *a, const u8 *b, int n) { while (n--) if (*a++ != *b++) return 0; return 1; }
+
+static void apply_patches(void) {
+    u8 *base = (u8 *)GetModuleHandleA(0);
+    u8 *stubs, *s;
+    u32 mult, k, patched = 0;
+
+    mult = ini_mult256("Speed", "Multiplier", 640); /* default 2.5x */
+    if (mult < 64) mult = 64;        /* min 0.25x */
+    if (mult > 2560) mult = 2560;    /* max 10x */
+
+    log_s("ZeroMenuSpeed v1.0\r\nini: "); log_s(g_ini);
+    log_s("\r\nimage base: "); log_hex((u64)base);
+    log_s("\r\nmultiplier x256: "); log_dec(mult); log_s("\r\n");
+
+    if (!ini_int("General", "Enabled", 1)) { log_s("disabled in ini, nothing patched\r\n"); return; }
+
+    stubs = alloc_near(base);
+    if (!stubs) { log_s("ERROR: could not allocate stub memory near the image\r\n"); return; }
+    log_s("stub page: "); log_hex((u64)stubs); log_s("\r\n");
+    s = stubs;
+
+    for (k = 0; k < NSITES; k++) {
+        const Site *st = &g_sites[k];
+        u8 *site = base + st->rva;
+        DWORD old;
+        INT_PTR rel;
+
+        log_s(st->key); log_s(" @"); log_hex((u64)site); log_s(": ");
+        if (!ini_int("Targets", st->key, 1)) { log_s("off (ini)\r\n"); continue; }
+        if (!bytes_eq(site, st->orig, 7)) { log_s("SKIPPED - bytes differ (different game version?)\r\n"); continue; }
+
+        /* stub: <orig 7 bytes> ; imul eax,eax,mult (69 C0 imm32) ; shr eax,8 (C1 E8 08) ; ret */
+        memcpy(s, st->orig, 7);
+        s[7] = 0x69; s[8] = 0xC0;
+        s[9] = (u8)mult; s[10] = (u8)(mult >> 8); s[11] = (u8)(mult >> 16); s[12] = (u8)(mult >> 24);
+        s[13] = 0xC1; s[14] = 0xE8; s[15] = 0x08;
+        s[16] = 0xC3;
+
+        rel = (INT_PTR)(s - (site + 5));
+        if (rel > 0x7FFFFFFFll || rel < -0x80000000ll) { log_s("SKIPPED - stub out of range\r\n"); continue; }
+
+        if (!VirtualProtect(site, 7, PAGE_EXECUTE_READWRITE, &old)) { log_s("SKIPPED - VirtualProtect failed\r\n"); continue; }
+        site[0] = 0xE8;
+        site[1] = (u8)rel; site[2] = (u8)(rel >> 8); site[3] = (u8)(rel >> 16); site[4] = (u8)(rel >> 24);
+        site[5] = 0x90; site[6] = 0x90;
+        VirtualProtect(site, 7, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), site, 7);
+
+        log_s("patched ("); log_s(st->desc); log_s(")\r\n");
+        patched++;
+        s += 32;
+    }
+    FlushInstructionCache(GetCurrentProcess(), stubs, 0x1000);
+    log_s("done: "); log_dec(patched); log_s(" site(s) patched\r\n");
+}
+
+/* ---------- XInput forwarding ---------- */
+typedef DWORD (WINAPI *PFN_GetState)(DWORD, void *);
+typedef DWORD (WINAPI *PFN_SetState)(DWORD, void *);
+static PFN_GetState g_getState;
+static PFN_SetState g_setState;
+static int g_loaded;
+
+static void load_real(void) {
+    char path[600];
+    HMODULE h;
+    if (g_loaded) return;
+    g_loaded = 1;
+    GetSystemDirectoryA(path, 520);
+    str_cat(path, "\\xinput9_1_0.dll");
+    h = LoadLibraryA(path);
+    if (h) {
+        g_getState = (PFN_GetState)GetProcAddress(h, "XInputGetState");
+        g_setState = (PFN_SetState)GetProcAddress(h, "XInputSetState");
+    }
+}
+
+#define ERROR_DEVICE_NOT_CONNECTED 1167
+
+DLLEXPORT DWORD WINAPI XInputGetState(DWORD idx, void *state) {
+    load_real();
+    return g_getState ? g_getState(idx, state) : ERROR_DEVICE_NOT_CONNECTED;
+}
+
+DLLEXPORT DWORD WINAPI XInputSetState(DWORD idx, void *vib) {
+    load_real();
+    return g_setState ? g_setState(idx, vib) : ERROR_DEVICE_NOT_CONNECTED;
+}
+
+/* ---------- entry ---------- */
+BOOL WINAPI DllMain(HMODULE self, DWORD reason, void *reserved) {
+    (void)reserved;
+    if (reason == DLL_PROCESS_ATTACH) {
+        char logpath[640];
+        DisableThreadLibraryCalls(self);
+        init_paths(self);
+        str_cpy(logpath, g_dir);
+        str_cat(logpath, "ZeroMenuSpeed.log");
+        g_log = CreateFileA(logpath, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+        apply_patches();
+        if (g_log != INVALID_HANDLE_VALUE) { CloseHandle(g_log); g_log = INVALID_HANDLE_VALUE; }
+    }
+    return 1;
+}
