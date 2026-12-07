@@ -1,5 +1,5 @@
 /*
- * ZeroMenuSpeed - menu animation speed-up for "The Legend of Heroes: Trails from Zero" (Steam, x64)
+ * ZeroMenuSpeed - menu animation speed-up and extended turbo range for "The Legend of Heroes: Trails from Zero" (Steam, x64)
  *
  * Loaded as a proxy xinput9_1_0.dll placed next to the game executable.
  * Forwards XInputGetState / XInputSetState to the real system DLL, and on load
@@ -161,26 +161,63 @@ static u8 *alloc_near(u8 *base) {
 
 static int bytes_eq(const u8 *a, const u8 *b, int n) { while (n--) if (*a++ != *b++) return 0; return 1; }
 
-static void apply_patches(void) {
-    u8 *base = (u8 *)GetModuleHandleA(0);
+/* ---------- turbo (high speed mode) range ----------
+ * The game's settings define turboFactorBattle (default 4) and turboFactorField (default 2)
+ * as integer range options 2..6, built during static initialisation of the exe:
+ *     mov edx, <default> ; lea r9d,[rdx+imm8] (max) ; lea r8d,... (min) ; call RangeSetting ctor
+ * Rewriting imm8 raises the maximum the in-game settings screen offers. The values are
+ * consumed as plain multipliers (battle: frame delta x factor, field: update steps x factor).
+ * This runs in DllMain, i.e. before the exe's CRT runs those static initialisers.
+ */
+typedef struct {
+    u32 rva;          /* address of the 4-byte "lea r9d,[rdx+imm8]" */
+    u8  ctx[9];       /* expected bytes: mov edx,imm32 (5) + lea r9d,[rdx+imm8] (4) */
+    u32 def;          /* default value loaded into edx */
+    const char *name;
+} TurboSite;
+
+static const TurboSite g_turbo[] = {
+    { 0x118366, {0xBA,0x04,0x00,0x00,0x00, 0x44,0x8D,0x4A,0x02}, 4, "turboFactorBattle" },
+    { 0x118390, {0xBA,0x02,0x00,0x00,0x00, 0x44,0x8D,0x4A,0x04}, 2, "turboFactorField"  },
+};
+
+static u32 apply_turbo_patches(u8 *base) {
+    int maxf = ini_int("Turbo", "MaxFactor", 16);
+    u32 k, n = 0;
+    log_s("turbo max factor: "); log_dec((u32)(maxf < 0 ? 0 : maxf)); log_s("\r\n");
+    if (maxf <= 6) { log_s("turbo: MaxFactor <= 6, game default range kept\r\n"); return 0; }
+    if (maxf > 64) maxf = 64;
+    for (k = 0; k < sizeof g_turbo / sizeof g_turbo[0]; k++) {
+        const TurboSite *t = &g_turbo[k];
+        u8 *lea = base + t->rva;
+        u8 *ctx = lea - 5;
+        DWORD old;
+        log_s(t->name); log_s(" @"); log_hex((u64)lea); log_s(": ");
+        if (!bytes_eq(ctx, t->ctx, 9)) { log_s("SKIPPED - bytes differ (different game version?)\r\n"); continue; }
+        if (!VirtualProtect(lea, 4, PAGE_EXECUTE_READWRITE, &old)) { log_s("SKIPPED - VirtualProtect failed\r\n"); continue; }
+        lea[3] = (u8)(maxf - (int)t->def);
+        VirtualProtect(lea, 4, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), lea, 4);
+        log_s("range 2..6 -> 2.."); log_dec((u32)maxf); log_s("\r\n");
+        n++;
+    }
+    return n;
+}
+
+/* ---------- menu animation speed ---------- */
+static u32 apply_menu_patches(u8 *base) {
     u8 *stubs, *s;
     u32 mult, k, patched = 0;
 
     mult = ini_mult256("Speed", "Multiplier", 640); /* default 2.5x */
     if (mult < 64) mult = 64;        /* min 0.25x */
     if (mult > 2560) mult = 2560;    /* max 10x */
-
-    log_s("ZeroMenuSpeed v1.0\r\nini: "); log_s(g_ini);
-    log_s("\r\nimage base: "); log_hex((u64)base);
-    log_s("\r\nmultiplier x256: "); log_dec(mult); log_s("\r\n");
-
-    if (!ini_int("General", "Enabled", 1)) { log_s("disabled in ini, nothing patched\r\n"); return; }
+    log_s("menu multiplier x256: "); log_dec(mult); log_s("\r\n");
 
     stubs = alloc_near(base);
-    if (!stubs) { log_s("ERROR: could not allocate stub memory near the image\r\n"); return; }
+    if (!stubs) { log_s("ERROR: could not allocate stub memory near the image\r\n"); return 0; }
     log_s("stub page: "); log_hex((u64)stubs); log_s("\r\n");
     s = stubs;
-
     for (k = 0; k < NSITES; k++) {
         const Site *st = &g_sites[k];
         u8 *site = base + st->rva;
@@ -213,7 +250,21 @@ static void apply_patches(void) {
         s += 32;
     }
     FlushInstructionCache(GetCurrentProcess(), stubs, 0x1000);
-    log_s("done: "); log_dec(patched); log_s(" site(s) patched\r\n");
+    return patched;
+}
+
+static void apply_patches(void) {
+    u8 *base = (u8 *)GetModuleHandleA(0);
+    u32 menu, turbo;
+
+    log_s("ZeroMenuSpeed v1.1\r\nini: "); log_s(g_ini);
+    log_s("\r\nimage base: "); log_hex((u64)base); log_s("\r\n");
+
+    if (!ini_int("General", "Enabled", 1)) { log_s("disabled in ini, nothing patched\r\n"); return; }
+
+    menu = apply_menu_patches(base);
+    turbo = apply_turbo_patches(base);
+    log_s("done: "); log_dec(menu); log_s(" menu site(s), "); log_dec(turbo); log_s(" turbo setting(s) patched\r\n");
 }
 
 /* ---------- XInput forwarding ---------- */

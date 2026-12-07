@@ -15,6 +15,7 @@
 static u8 *g_image;
 static const char *g_ini_mult = "2.5";
 static int g_disable_campmenu = 0;
+static const char *g_maxfactor = 0;
 
 HMODULE GetModuleHandleA(const char *n) { (void)n; return g_image; }
 HMODULE LoadLibraryA(const char *n) { (void)n; return 0; }
@@ -25,6 +26,7 @@ DWORD GetPrivateProfileStringA(const char *sec, const char *key, const char *def
     (void)f;
     if (!strcmp(sec, "Speed") && !strcmp(key, "Multiplier")) { snprintf(out, n, "%s", g_ini_mult); return strlen(out); }
     if (!strcmp(sec, "Targets") && !strcmp(key, "CampMenu") && g_disable_campmenu) { snprintf(out, n, "0"); return 1; }
+    if (!strcmp(sec, "Turbo") && !strcmp(key, "MaxFactor") && g_maxfactor) { snprintf(out, n, "%s", g_maxfactor); return strlen(out); }
     snprintf(out, n, "%s", def); return strlen(out);
 }
 void *VirtualAlloc(void *a, SIZE_T sz, DWORD t, DWORD p) {
@@ -48,6 +50,7 @@ int main(int argc, char **argv) {
     size_t n = fread(file, 1, sizeof file, f); fclose(f);
     if (argc > 2) g_ini_mult = argv[2];
     if (argc > 3) g_disable_campmenu = atoi(argv[3]);
+    if (argc > 4) g_maxfactor = argv[4];
 
     /* map image at its preferred base so near-allocation is realistic */
     u32 pe = *(u32 *)(file + 0x3c);
@@ -84,6 +87,17 @@ int main(int argc, char **argv) {
             if (r != ((u32)tests[t] * mult) >> 8) { fail = 1; printf("(!)"); }
         }
         printf("\n");
+    }
+    /* turbo: decode "mov edx,def ; lea r9d,[rdx+imm8]" and report the resulting max */
+    int expect = g_maxfactor ? atoi(g_maxfactor) : 16;
+    if (expect > 64) expect = 64;
+    for (u32 k = 0; k < sizeof g_turbo / sizeof g_turbo[0]; k++) {
+        u8 *lea = g_image + g_turbo[k].rva;
+        int def = *(int32_t *)(lea - 4);
+        int mx = def + (int8_t)lea[3];
+        int want = expect <= 6 ? 6 : expect;
+        printf("%-18s default %d, max %d (expected %d)%s\n", g_turbo[k].name, def, mx, want, mx == want ? "" : " (!)");
+        if (mx != want || lea[0] != 0x44 || lea[1] != 0x8D || lea[2] != 0x4A) fail = 1;
     }
     FILE *o = fopen("/tmp/stubs.bin", "wb");
     u8 *first = g_image + g_sites[0].rva; u8 *stubs = first + 5 + *(int32_t *)(first + 1);
