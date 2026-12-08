@@ -58,6 +58,9 @@ DLLIMPORT BOOL    WINAPI WriteFile(HANDLE, const void *, DWORD, DWORD *, void *)
 DLLIMPORT BOOL    WINAPI CloseHandle(HANDLE);
 
 /* ---------- tiny libc replacements ---------- */
+#ifndef ZMS_TEST
+int _fltused = 0; /* MSVC ABI: required when floating point is used without the CRT */
+#endif
 void *memset(void *d, int c, SIZE_T n) { u8 *p = d; while (n--) *p++ = (u8)c; return d; }
 void *memcpy(void *d, const void *s, SIZE_T n) { u8 *p = d; const u8 *q = s; while (n--) *p++ = *q++; return d; }
 static int str_len(const char *s) { int n = 0; while (s[n]) n++; return n; }
@@ -204,6 +207,116 @@ static u32 apply_turbo_patches(u8 *base) {
     return n;
 }
 
+/* ---------- modal-loop speed (casino poker, notebook) ----------
+ * Poker and the notebook run their own per-frame loops. Each frame they call a
+ * routine that recomputes the frame timer's time step:
+ *     timer+0x24 (float ms) = frame ms * timer+0x28 (time-scale, normally 1.0)
+ * and the loops' logic advances with timer+0x24. We replace the call in each loop
+ * with a stub that multiplies timer+0x28 by K for the duration of the call and then
+ * restores it, so only that loop's time step is K times larger. For the notebook
+ * the stub also scales the integer ms (timer+0xB0, +0xAE) used by its windows.
+ * timer = *(*(u64*)0x1404C3C30 + 0x72CA48).
+ */
+#define GAME_GLOBAL_RVA 0x4C3C30u
+#define TIMER_OFFSET    0x72CA48u
+
+typedef struct {
+    u32 rva;          /* the 5-byte "call rel32" to replace */
+    u32 target;       /* rva it must currently call */
+    int post_ms;      /* also scale timer+0xB0/+0xAE after the call */
+    const char *key;  /* ini key in [MiniGame] */
+    u32 def256;       /* default multiplier x256 */
+    const char *desc;
+} LoopSite;
+
+static const LoopSite g_loops[] = {
+    { 0x2E594E, 0x2CF1C0, 0, "PokerSpeed",    768, "casino minigame loop (poker): time step" },
+    { 0x2A5455, 0x2776A0, 1, "NotebookSpeed", 640, "notebook loop: time step + ms" },
+};
+
+static u8 *emit_u32(u8 *s, u32 v) { s[0] = (u8)v; s[1] = (u8)(v >> 8); s[2] = (u8)(v >> 16); s[3] = (u8)(v >> 24); return s + 4; }
+static u8 *emit(u8 *s, const u8 *b, int n) { while (n--) *s++ = *b++; return s; }
+static u32 rel32(u8 *from_next, u8 *to) { return (u32)(INT_PTR)(to - from_next); }
+
+/* Build the scaled-call stub at s; returns end. kf = multiplier as float bits. */
+static u8 *build_loop_stub(u8 *s, u8 *base, u8 *target, u32 kf, u32 k256, int post_ms) {
+    static const u8 a0[] = { 0x53, 0x48,0x83,0xEC,0x30 };                    /* push rbx ; sub rsp,30h */
+    static const u8 a2[] = { 0x48,0x8B,0x98, 0x48,0xCA,0x72,0x00,             /* mov rbx,[rax+72CA48h] */
+                             0xF3,0x0F,0x11,0x44,0x24,0x24,                   /* movss [rsp+24h],xmm0 */
+                             0x8B,0x43,0x28,                                  /* mov eax,[rbx+28h] */
+                             0x89,0x44,0x24,0x20,                             /* mov [rsp+20h],eax */
+                             0xF3,0x0F,0x10,0x43,0x28 };                      /* movss xmm0,[rbx+28h] */
+    static const u8 a4[] = { 0xF3,0x0F,0x11,0x43,0x28,                        /* movss [rbx+28h],xmm0 */
+                             0xF3,0x0F,0x10,0x44,0x24,0x24 };                 /* movss xmm0,[rsp+24h] */
+    static const u8 a6[] = { 0x8B,0x4C,0x24,0x20, 0x89,0x4B,0x28 };          /* mov ecx,[rsp+20h] ; mov [rbx+28h],ecx */
+    static const u8 tail[] = { 0x48,0x83,0xC4,0x30, 0x5B, 0xC3 };            /* add rsp,30h ; pop rbx ; ret */
+    u8 *kpos;
+    int f;
+
+    s = emit(s, a0, sizeof a0);
+    s[0] = 0x48; s[1] = 0x8B; s[2] = 0x05;                                     /* mov rax,[rip+rel] (game global) */
+    emit_u32(s + 3, rel32(s + 7, base + GAME_GLOBAL_RVA)); s += 7;
+    s = emit(s, a2, sizeof a2);
+    s[0] = 0xF3; s[1] = 0x0F; s[2] = 0x59; s[3] = 0x05;                        /* mulss xmm0,[rip+K] (patched below) */
+    kpos = s; s += 8;
+    s = emit(s, a4, sizeof a4);
+    s[0] = 0xE8; emit_u32(s + 1, rel32(s + 5, target)); s += 5;                 /* call target */
+    s = emit(s, a6, sizeof a6);
+    if (post_ms) {
+        for (f = 0; f < 2; f++) {
+            u8 off = f ? 0xAE : 0xB0;
+            u8 ld[] = { 0x0F,0xB7,0x8B, off,0x00,0x00,0x00 };                  /* movzx ecx,word [rbx+off] */
+            u8 st[] = { 0x66,0x89,0x8B, off,0x00,0x00,0x00 };                  /* mov [rbx+off],cx */
+            s = emit(s, ld, 7);
+            s[0] = 0x69; s[1] = 0xC9; emit_u32(s + 2, k256); s += 6;            /* imul ecx,ecx,k256 */
+            s[0] = 0xC1; s[1] = 0xE9; s[2] = 0x08; s += 3;                      /* shr ecx,8 */
+            s = emit(s, st, 7);
+        }
+    }
+    s = emit(s, tail, sizeof tail);
+    /* constant K, then fix up the mulss displacement */
+    while (((INT_PTR)s) & 3) *s++ = 0xCC;
+    emit_u32(kpos + 4, rel32(kpos + 8, s));
+    s = emit_u32(s, kf);
+    return s;
+}
+
+static u32 f32_bits(float f) { union { float f; u32 u; } c; c.f = f; return c.u; }
+
+static u32 apply_loop_patches(u8 *base) {
+    u8 *page = 0, *s = 0;
+    u32 k, n = 0;
+    for (k = 0; k < sizeof g_loops / sizeof g_loops[0]; k++) {
+        const LoopSite *l = &g_loops[k];
+        u8 *site = base + l->rva;
+        u32 m = ini_mult256("MiniGame", l->key, l->def256);
+        DWORD old;
+        u8 *stub;
+        log_s(l->key); log_s(" @"); log_hex((u64)site); log_s(": ");
+        if (m <= 256) { log_s("off (multiplier <= 1)\r\n"); continue; }
+        if (m > 2560) m = 2560;
+        if (site[0] != 0xE8 || (u32)((site + 5 + *(int *)(site + 1)) - base) != l->target) {
+            log_s("SKIPPED - bytes differ (different game version?)\r\n"); continue;
+        }
+        if (!page) {
+            page = alloc_near(base);
+            if (!page) { log_s("ERROR: could not allocate stub memory\r\n"); return n; }
+            s = page;
+        }
+        stub = s;
+        s = build_loop_stub(s, base, base + l->target, f32_bits((float)m / 256.0f), m, l->post_ms);
+        s = (u8 *)(((INT_PTR)s + 15) & ~(INT_PTR)15);
+        if (!VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old)) { log_s("SKIPPED - VirtualProtect failed\r\n"); continue; }
+        emit_u32(site + 1, rel32(site + 5, stub));
+        VirtualProtect(site, 5, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), site, 5);
+        log_s("x256="); log_dec(m); log_s(" patched ("); log_s(l->desc); log_s(")\r\n");
+        n++;
+    }
+    if (page) FlushInstructionCache(GetCurrentProcess(), page, 0x1000);
+    return n;
+}
+
 /* ---------- menu animation speed ---------- */
 static u32 apply_menu_patches(u8 *base) {
     u8 *stubs, *s;
@@ -255,16 +368,18 @@ static u32 apply_menu_patches(u8 *base) {
 
 static void apply_patches(void) {
     u8 *base = (u8 *)GetModuleHandleA(0);
-    u32 menu, turbo;
+    u32 menu, turbo, loops;
 
-    log_s("ZeroMenuSpeed v1.1\r\nini: "); log_s(g_ini);
+    log_s("ZeroMenuSpeed v1.2\r\nini: "); log_s(g_ini);
     log_s("\r\nimage base: "); log_hex((u64)base); log_s("\r\n");
 
     if (!ini_int("General", "Enabled", 1)) { log_s("disabled in ini, nothing patched\r\n"); return; }
 
     menu = apply_menu_patches(base);
     turbo = apply_turbo_patches(base);
-    log_s("done: "); log_dec(menu); log_s(" menu site(s), "); log_dec(turbo); log_s(" turbo setting(s) patched\r\n");
+    loops = apply_loop_patches(base);
+    log_s("done: "); log_dec(menu); log_s(" menu site(s), "); log_dec(turbo); log_s(" turbo setting(s), ");
+    log_dec(loops); log_s(" minigame loop(s) patched\r\n");
 }
 
 /* ---------- XInput forwarding ---------- */
@@ -311,6 +426,11 @@ BOOL WINAPI DllMain(HMODULE self, DWORD reason, void *reserved) {
         str_cat(logpath, "ZeroMenuSpeed.log");
         g_log = CreateFileA(logpath, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
         apply_patches();
+        if (ini_int("Debug", "Profile", 0)) {
+            extern void zms_profiler_start(const char *dir);
+            zms_profiler_start(g_dir);
+            log_s("profiler: on (F5 notebook / F6 poker / F7 idle: press once to start, again to write)\r\n");
+        }
         if (g_log != INVALID_HANDLE_VALUE) { CloseHandle(g_log); g_log = INVALID_HANDLE_VALUE; }
     }
     return 1;

@@ -13,6 +13,7 @@
 #include <sys/mman.h>
 
 static u8 *g_image;
+void zms_profiler_start(const char *d) { (void)d; }
 static const char *g_ini_mult = "2.5";
 static int g_disable_campmenu = 0;
 static const char *g_maxfactor = 0;
@@ -98,6 +99,52 @@ int main(int argc, char **argv) {
         int want = expect <= 6 ? 6 : expect;
         printf("%-18s default %d, max %d (expected %d)%s\n", g_turbo[k].name, def, mx, want, mx == want ? "" : " (!)");
         if (mx != want || lea[0] != 0x44 || lea[1] != 0x8D || lea[2] != 0x4A) fail = 1;
+    }
+    /* --- modal-loop stubs: check the real patched call sites --- */
+    for (u32 k = 0; k < sizeof g_loops / sizeof g_loops[0]; k++) {
+        u8 *site = g_image + g_loops[k].rva;
+        u8 *to = site + 5 + *(int32_t *)(site + 1);
+        int ok = site[0] == 0xE8 && (u64)(to - g_image) != g_loops[k].target && to < g_image;
+        printf("%-14s call site -> %p %s\n", g_loops[k].key, (void *)to, ok ? "(stub)" : "(!)");
+        if (!ok) fail = 1;
+    }
+    /* --- run a stub against a fake timer with a test target --- */
+    {
+        static u8 *fake_game; static u8 timer[0x200];
+        fake_game = calloc(1, 0x72CA50);
+        *(u64 *)(fake_game + 0x72CA48) = (u64)timer;
+        *(u64 *)(g_image + 0x4C3C30) = (u64)fake_game;
+        u8 *mem = mmap((void *)0x13F000000ull, 0x1000, PROT_READ|PROT_WRITE|PROT_EXEC, MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE, -1, 0);
+        for (int post = 0; post < 2; post++) {
+            float seen = 0;
+            *(float *)(timer + 0x28) = 1.0f; *(u16 *)(timer + 0xB0) = 17; *(u16 *)(timer + 0xAE) = 16;
+            /* target: copies timer+0x28 into 'seen' and returns 0x1234 */
+            u8 *tgt = mem + 0x800;
+            u8 code[] = { 0x48,0xB8, 0,0,0,0,0,0,0,0,   /* mov rax, &timer */
+                          0x8B,0x48,0x28,               /* mov ecx,[rax+28h] */
+                          0x48,0xB8, 0,0,0,0,0,0,0,0,   /* mov rax, &seen */
+                          0x89,0x08,                    /* mov [rax],ecx */
+                          0xBB,0x99,0x99,0,0,           /* mov ebx,9999h (clobber rbx like a callee might not) */
+                          0xB8,0x34,0x12,0,0,           /* mov eax,1234h */
+                          0xC3 };
+            *(u64 *)(code + 2) = (u64)timer; *(u64 *)(code + 15) = (u64)&seen;
+            /* rbx is callee-saved: a real callee restores it, so restore before ret */
+            u8 code2[sizeof code + 1];
+            memcpy(code2, code, sizeof code);
+            code2[25] = 0x90; code2[26] = 0x90; code2[27] = 0x90; code2[28] = 0x90; code2[29] = 0x90;
+            memcpy(tgt, code2, sizeof code);
+            u8 *end = build_loop_stub(mem, g_image, tgt, f32_bits(2.5f), 640, post);
+            u64 r, rbx_after;
+            __asm__ volatile("mov $0x5555, %%rbx\n\tcall *%2\n\tmov %%rbx, %1" : "=a"(r), "=r"(rbx_after) : "r"(mem) : "rbx","rcx","rdx","rsi","rdi","r8","r9","r10","r11","xmm0","memory");
+            float after = *(float *)(timer + 0x28);
+            printf("stub post_ms=%d (%ld bytes): during %.2f, after %.2f, ret %#lx, rbx %#lx, b0 %u, ae %u\n",
+                   post, (long)(end - mem), seen, after, (unsigned long)r, (unsigned long)rbx_after,
+                   *(u16 *)(timer + 0xB0), *(u16 *)(timer + 0xAE));
+            if (seen != 2.5f || after != 1.0f || r != 0x1234 || rbx_after != 0x5555) fail = 1;
+            if (post && (*(u16 *)(timer + 0xB0) != 42 || *(u16 *)(timer + 0xAE) != 40)) fail = 1;
+            if (!post && (*(u16 *)(timer + 0xB0) != 17)) fail = 1;
+            if (post) { FILE *f = fopen("/tmp/loopstub.bin", "wb"); fwrite(mem, 1, end - mem, f); fclose(f); }
+        }
     }
     FILE *o = fopen("/tmp/stubs.bin", "wb");
     u8 *first = g_image + g_sites[0].rva; u8 *stubs = first + 5 + *(int32_t *)(first + 1);

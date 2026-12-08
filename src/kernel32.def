@@ -14,3 +14,11 @@ EXPORTS
     CreateFileA
     WriteFile
     CloseHandle
+    CreateThread
+    SuspendThread
+    ResumeThread
+    GetThreadContext
+    DuplicateHandle
+    GetCurrentThread
+    Sleep
+    GetTickCount
