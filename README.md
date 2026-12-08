@@ -1,7 +1,8 @@
 # Trails from Zero – Menu Speed (ZeroMenuSpeed)
 
 Speeds up the menu open/close animations in **The Legend of Heroes: Trails from Zero** (Steam, PC),
-and lets you pick a faster turbo (high speed mode) than the game's 6× limit.
+the casino poker minigame and the notebook, and lets you pick a faster turbo (high speed mode)
+than the game's 6× limit.
 The game's turbo mode does not affect menus; this mod does, without touching anything else.
 
 [日本語の説明は下にあります](#日本語)
@@ -9,6 +10,7 @@ The game's turbo mode does not affect menus; this mod does, without touching any
 - Only menu/window animations get faster (slide-ins, fades)
 - Field, battle actions, events, BGM and voices keep their normal speed
 - The game executable is not modified; the change is applied in memory at startup
+- Speeds up the casino poker minigame (default 3×) and the notebook: page flips, open/close, tab switching (default 2.5×)
 - Raises the turbo factor limit (field and battle) from 6× to 16× by default; pick the factor in the game's own settings
 - Speed and individual targets are configurable via an `.ini` file
 
@@ -20,7 +22,7 @@ The game's turbo mode does not affect menus; this mod does, without touching any
 4. Start the game.
 
 A `ZeroMenuSpeed.log` file is written next to the DLL. If its last line reads
-`done: 6 menu site(s), 2 turbo setting(s) patched`, the mod is active.
+`done: 6 menu site(s), 2 turbo setting(s), 2 minigame loop(s) patched`, the mod is active.
 
 Then open the game's **Settings → Game → Turbo** and raise the field / battle turbo factor.
 
@@ -40,6 +42,9 @@ To uninstall, delete `xinput9_1_0.dll` and `ZeroMenuSpeed.ini`.
 | `[Targets] CampSubAnim` | `1` | Camp menu eased sub-animation |
 | `[Targets] SystemMenu` | `1` | System / notebook / shop top menus |
 | `[Targets] ExtraMenu` | `1` | Extra / record menus |
+| `[MiniGame] PokerSpeed` | `3.0` | Casino minigame loop (poker). `1.0` = original speed. Max 10 |
+| `[MiniGame] NotebookSpeed` | `2.5` | Notebook loop (page flip, open/close, tabs). `1.0` = original speed. Max 10 |
+| `[Debug] Profile` | `0` | `1` enables the sampling profiler (see below) |
 | `[Turbo] MaxFactor` | `16` | Highest turbo factor offered in the game's settings (game default: 6). `6` or lower keeps the original range. Max 64 |
 
 Very high turbo factors make the game run more update steps per frame, so a slow PC may drop frames.
@@ -73,6 +78,24 @@ running at its normal speed.
 | `0x1401FBFC5` | System / notebook / shop top menus |
 | `0x1401E27FF` | Extra / record menus |
 
+### Poker and notebook
+
+Poker and the notebook run their own per-frame loops instead of the field loop, so turbo does
+not reach them, and their speed does not depend on the frame rate. Each frame they call a
+routine that recomputes the frame timer's time step: `timer+0x24 = frame ms × timer+0x28`,
+where `timer+0x28` is a time-scale that is normally `1.0`. The loops' logic advances by
+`timer+0x24`.
+
+The DLL redirects the call in each of those two loops to a stub that multiplies `timer+0x28`
+by the configured speed for the duration of the call and restores it afterwards. Only those two
+loops see the larger time step. For the notebook, the stub also scales the integer frame
+milliseconds (`timer+0xB0`, `timer+0xAE`) that its windows use.
+
+| Address | Call site |
+|---|---|
+| `0x1402E594E` | Casino minigame loop → time-step routine `0x1402CF1C0` |
+| `0x1402A5455` | Notebook loop → frame tick routine `0x1402776A0` |
+
 ### Turbo range
 
 The game defines `turboFactorBattle` (default 4) and `turboFactorField` (default 2) as integer
@@ -86,13 +109,21 @@ the settings screen offers the higher values. The game uses the value as a plain
 | `0x140118366` | `turboFactorBattle` maximum |
 | `0x140118390` | `turboFactorField` maximum |
 
+### Profiler
+
+`[Debug] Profile=1` starts a sampling profiler that was used to find the poker and notebook
+loops. About once per millisecond it suspends the game's main thread, records the instruction
+pointer and the return addresses on its stack, and resumes it. While the thread is suspended it
+only reads memory, so it cannot deadlock the game. Press **F5**, **F6** or **F7** once to start a
+labelled recording and the same key again to append the counts to `ZeroMenuSpeed_profile.log`.
+
 ## Building from source
 
 Builds on Linux with LLVM; no Windows SDK or C runtime is needed.
 
 ```sh
 ./build.sh            # -> build/xinput9_1_0.dll
-./test.sh path/to/game.exe 2.5 16
+./test.sh path/to/game.exe 2.5 16   # menu multiplier, turbo max
 ```
 
 `test.sh` maps the game executable at its image base on Linux, runs the actual patch code,
@@ -114,6 +145,7 @@ NIS America or PH3 Games. Use at your own risk. No game files are distributed he
 
 - 速くなるのは、メニューやウィンドウのアニメーション（スライド、フェード）だけです
 - フィールド、戦闘の行動、イベント、BGM、ボイスの速さは変わりません
+- カジノのポーカー（初期値 3倍）と手帳（ページめくり・開閉・タブ切り替え、初期値 2.5倍）を速くします
 - ターボ（ハイスピードモード）倍率の上限を、6倍から16倍（初期値）に引き上げます。倍率はゲームの設定画面で選びます
 - ゲームのexeは書き換えません（起動時にメモリ上で変更します）
 - 速さや対象の項目は、iniファイルで変更できます
@@ -126,7 +158,7 @@ NIS America or PH3 Games. Use at your own risk. No game files are distributed he
 4. ゲームを起動します。
 
 同じフォルダにできる `ZeroMenuSpeed.log` の最後の行が
-`done: 6 menu site(s), 2 turbo setting(s) patched` なら、Modは有効になっています。
+`done: 6 menu site(s), 2 turbo setting(s), 2 minigame loop(s) patched` なら、Modは有効になっています。
 そのあと、ゲームの設定画面（ゲーム → ターボ）で、フィールドと戦闘のターボ倍率を上げてください。
 
 外すときは、追加した2つのファイルを削除してください。
@@ -136,6 +168,7 @@ NIS America or PH3 Games. Use at your own risk. No game files are distributed he
 `ZeroMenuSpeed.ini` の `Multiplier` で倍率を変えられます（初期値 2.5、1.0 で元の速さ）。
 `[Targets]` の各項目を `0` にすると、その部分は元の速さのままになります。
 戦闘中のメニューのフェードも速くしたくない場合は、`WindowFade=0` にしてください。
+`[MiniGame]` の `PokerSpeed` と `NotebookSpeed` で、ポーカーと手帳の速さを変えられます（1.0 で元の速さ、最大 10）。
 `[Turbo]` の `MaxFactor` で、設定画面で選べるターボ倍率の上限を変えられます（初期値 16、最大 64、6以下で元の範囲）。
 倍率を大きくするほど1フレームあたりの処理が増えるため、PCによってはカクつくことがあります。
 
