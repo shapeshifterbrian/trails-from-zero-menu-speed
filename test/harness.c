@@ -14,6 +14,7 @@
 
 static u8 *g_image;
 void zms_profiler_start(const char *d) { (void)d; }
+void zms_crashlog_start(const char *d) { (void)d; }
 static const char *g_ini_mult = "2.5";
 static int g_disable_campmenu = 0;
 static const char *g_maxfactor = 0;
@@ -145,6 +146,26 @@ int main(int argc, char **argv) {
             if (!post && (*(u16 *)(timer + 0xB0) != 17)) fail = 1;
             if (post) { FILE *f = fopen("/tmp/loopstub.bin", "wb"); fwrite(mem, 1, end - mem, f); fclose(f); }
         }
+    }
+    /* --- shop name window fix: sites patched, stub handles null and non-null rcx --- */
+    {
+        u8 *stub = 0;
+        for (u32 k = 0; k < sizeof g_shopname_sites / sizeof g_shopname_sites[0]; k++) {
+            u8 *site = g_image + g_shopname_sites[k];
+            u8 *to = site + 5 + *(int32_t *)(site + 1);
+            if (site[0] != 0xE8 || site[5] != 0x90 || site[7] != 0x90 || (stub && to != stub)) { printf("shop fix site %u bad\n", k); fail = 1; }
+            stub = to;
+        }
+        static float win[0x200 / 4];
+        win[0x13C / 4] = 128.0f;
+        float a, b; u64 rcx_out;
+        __asm__ volatile("xor %%ecx,%%ecx\n\tcall *%3\n\tmovss %%xmm0,%0\n\tmov %%rcx,%2"
+                         : "=m"(a), "=m"(b), "=r"(rcx_out) : "r"(stub) : "rcx","xmm0","memory","cc");
+        printf("shop fix: null rcx -> alpha %.1f, rcx now %p (dummy)\n", a, (void *)rcx_out);
+        if (a != 0.0f || rcx_out == 0) fail = 1;
+        __asm__ volatile("mov %2,%%rcx\n\tcall *%1\n\tmovss %%xmm0,%0" : "=m"(a) : "r"(stub), "r"(win) : "rcx","xmm0","memory","cc");
+        printf("shop fix: real window -> alpha %.1f\n", a);
+        if (a != 128.0f) fail = 1;
     }
     FILE *o = fopen("/tmp/stubs.bin", "wb");
     u8 *first = g_image + g_sites[0].rva; u8 *stubs = first + 5 + *(int32_t *)(first + 1);

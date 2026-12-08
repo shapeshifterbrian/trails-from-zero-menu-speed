@@ -317,6 +317,59 @@ static u32 apply_loop_patches(u8 *base) {
     return n;
 }
 
+/* ---------- fix: shop name window reading a closed window ----------
+ * CShopNameWindow's draw routine (0x1402CC300) reads the opacity (+0x13C) of a
+ * neighbouring shop window to match it. In several states it does so without checking
+ * that the window still exists (other states do check). When that window has already
+ * closed (more likely with faster fades), the pointer is null and the game crashes
+ * (exchange shop, orbment modification shop). Each unchecked
+ *     movss xmm0, dword ptr [rcx+13Ch]     (F3 0F 10 81 3C 01 00 00)
+ * becomes "call stub; nop x3". The stub substitutes a zero-filled dummy window when
+ * rcx is null (opacity 0: the name is simply not drawn for that frame).
+ */
+static const u32 g_shopname_sites[] = {
+    0x2CCDEC, 0x2CCE49, 0x2CCE94, 0x2CCF03, 0x2CCF68, 0x2CCFE4, 0x2CD041, 0x2CD0A6, 0x2CD113,
+};
+
+static u8 *build_null_alpha_stub(u8 *s, u8 *dummy) {
+    static const u8 load[] = { 0xF3,0x0F,0x10,0x81,0x3C,0x01,0x00,0x00, 0xC3 }; /* movss xmm0,[rcx+13Ch] ; ret */
+    s[0] = 0x48; s[1] = 0x85; s[2] = 0xC9;                 /* test rcx,rcx */
+    s[3] = 0x75; s[4] = 0x07;                              /* jnz +7 */
+    s[5] = 0x48; s[6] = 0x8D; s[7] = 0x0D;                 /* lea rcx,[rip+dummy] */
+    emit_u32(s + 8, rel32(s + 12, dummy));
+    return emit(s + 12, load, sizeof load);
+}
+
+static u32 apply_fix_patches(u8 *base) {
+    static const u8 orig[8] = { 0xF3,0x0F,0x10,0x81,0x3C,0x01,0x00,0x00 };
+    u8 *page, *stub;
+    u32 k, n = 0;
+    if (!ini_int("Fix", "ShopNameWindow", 1)) { log_s("ShopNameWindow fix: off (ini)\r\n"); return 0; }
+    for (k = 0; k < sizeof g_shopname_sites / sizeof g_shopname_sites[0]; k++)
+        if (!bytes_eq(base + g_shopname_sites[k], orig, 8)) {
+            log_s("ShopNameWindow fix: SKIPPED - bytes differ (different game version?)\r\n");
+            return 0;
+        }
+    page = alloc_near(base);
+    if (!page) { log_s("ShopNameWindow fix: ERROR - could not allocate stub memory\r\n"); return 0; }
+    /* page layout: stub at +0, zero-filled dummy window at +0x400 (VirtualAlloc memory is zeroed) */
+    stub = page;
+    build_null_alpha_stub(stub, page + 0x400);
+    FlushInstructionCache(GetCurrentProcess(), page, 0x1000);
+    for (k = 0; k < sizeof g_shopname_sites / sizeof g_shopname_sites[0]; k++) {
+        u8 *site = base + g_shopname_sites[k];
+        DWORD old;
+        if (!VirtualProtect(site, 8, PAGE_EXECUTE_READWRITE, &old)) continue;
+        site[0] = 0xE8; emit_u32(site + 1, rel32(site + 5, stub));
+        site[5] = 0x90; site[6] = 0x90; site[7] = 0x90;
+        VirtualProtect(site, 8, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), site, 8);
+        n++;
+    }
+    log_s("ShopNameWindow fix: "); log_dec(n); log_s(" read(s) null-checked\r\n");
+    return n;
+}
+
 /* ---------- menu animation speed ---------- */
 static u32 apply_menu_patches(u8 *base) {
     u8 *stubs, *s;
@@ -368,9 +421,9 @@ static u32 apply_menu_patches(u8 *base) {
 
 static void apply_patches(void) {
     u8 *base = (u8 *)GetModuleHandleA(0);
-    u32 menu, turbo, loops;
+    u32 menu, turbo, loops, fixes;
 
-    log_s("ZeroMenuSpeed v1.2\r\nini: "); log_s(g_ini);
+    log_s("ZeroMenuSpeed v1.2.1\r\nini: "); log_s(g_ini);
     log_s("\r\nimage base: "); log_hex((u64)base); log_s("\r\n");
 
     if (!ini_int("General", "Enabled", 1)) { log_s("disabled in ini, nothing patched\r\n"); return; }
@@ -378,8 +431,9 @@ static void apply_patches(void) {
     menu = apply_menu_patches(base);
     turbo = apply_turbo_patches(base);
     loops = apply_loop_patches(base);
+    fixes = apply_fix_patches(base);
     log_s("done: "); log_dec(menu); log_s(" menu site(s), "); log_dec(turbo); log_s(" turbo setting(s), ");
-    log_dec(loops); log_s(" minigame loop(s) patched\r\n");
+    log_dec(loops); log_s(" minigame loop(s), "); log_dec(fixes); log_s(" fix(es) patched\r\n");
 }
 
 /* ---------- XInput forwarding ---------- */
@@ -426,6 +480,11 @@ BOOL WINAPI DllMain(HMODULE self, DWORD reason, void *reserved) {
         str_cat(logpath, "ZeroMenuSpeed.log");
         g_log = CreateFileA(logpath, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
         apply_patches();
+        if (ini_int("Debug", "CrashLog", 1)) {
+            extern void zms_crashlog_start(const char *dir);
+            zms_crashlog_start(g_dir);
+            log_s("crash log: on (ZeroMenuSpeed_crash.log)\r\n");
+        }
         if (ini_int("Debug", "Profile", 0)) {
             extern void zms_profiler_start(const char *dir);
             zms_profiler_start(g_dir);

@@ -22,3 +22,6 @@ EXPORTS
     GetCurrentThread
     Sleep
     GetTickCount
+    AddVectoredExceptionHandler
+    GetModuleHandleExA
+    VirtualQuery
