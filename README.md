@@ -22,7 +22,7 @@ The game's turbo mode does not affect menus; this mod does, without touching any
 4. Start the game.
 
 A `ZeroMenuSpeed.log` file is written next to the DLL. If its last line reads
-`done: 6 menu site(s), 2 turbo setting(s), 2 minigame loop(s) patched`, the mod is active.
+`done: 6 menu site(s), 2 turbo setting(s), 2 minigame loop(s), 9 fix(es) patched`, the mod is active.
 
 Then open the game's **Settings → Game → Turbo** and raise the field / battle turbo factor.
 
@@ -44,6 +44,8 @@ To uninstall, delete `xinput9_1_0.dll` and `ZeroMenuSpeed.ini`.
 | `[Targets] ExtraMenu` | `1` | Extra / record menus |
 | `[MiniGame] PokerSpeed` | `3.0` | Casino minigame loop (poker). `1.0` = original speed. Max 10 |
 | `[MiniGame] NotebookSpeed` | `2.5` | Notebook loop (page flip, open/close, tabs). `1.0` = original speed. Max 10 |
+| `[Fix] ShopNameWindow` | `1` | Fixes a crash when leaving some shops (see below). Keep it on |
+| `[Debug] CrashLog` | `1` | Writes `ZeroMenuSpeed_crash.log` if the game crashes; no effect otherwise |
 | `[Debug] Profile` | `0` | `1` enables the sampling profiler (see below) |
 | `[Turbo] MaxFactor` | `16` | Highest turbo factor offered in the game's settings (game default: 6). `6` or lower keeps the original range. Max 64 |
 
@@ -109,6 +111,23 @@ the settings screen offers the higher values. The game uses the value as a plain
 | `0x140118366` | `turboFactorBattle` maximum |
 | `0x140118390` | `turboFactorField` maximum |
 
+### Shop crash fix
+
+`CShopNameWindow` (draw routine `0x1402CC300`) reads the opacity (`+0x13C`) of a neighbouring
+shop window so that the shop name fades with it. In several shop states it reads that window
+without checking that it still exists; other states do check. With faster fades the window
+can already be gone when the name is drawn, and leaving the exchange shop or the orbment
+modification shop crashed the game. The nine unchecked reads
+(`movss xmm0, [rcx+0x13C]`) are redirected to a stub that substitutes a zero-filled dummy
+window when the pointer is null, so the name is simply not drawn for that frame.
+
+### Crash log
+
+With `[Debug] CrashLog=1` a vectored exception handler appends access violations and similar
+fatal exceptions to `ZeroMenuSpeed_crash.log`: the faulting address and module, the
+registers, and the exe return addresses on the stack. It never handles the exception, so the
+game behaves exactly as without it.
+
 ### Profiler
 
 `[Debug] Profile=1` starts a sampling profiler that was used to find the poker and notebook
@@ -158,7 +177,7 @@ NIS America or PH3 Games. Use at your own risk. No game files are distributed he
 4. ゲームを起動します。
 
 同じフォルダにできる `ZeroMenuSpeed.log` の最後の行が
-`done: 6 menu site(s), 2 turbo setting(s), 2 minigame loop(s) patched` なら、Modは有効になっています。
+`done: 6 menu site(s), 2 turbo setting(s), 2 minigame loop(s), 9 fix(es) patched` なら、Modは有効になっています。
 そのあと、ゲームの設定画面（ゲーム → ターボ）で、フィールドと戦闘のターボ倍率を上げてください。
 
 外すときは、追加した2つのファイルを削除してください。
@@ -168,6 +187,8 @@ NIS America or PH3 Games. Use at your own risk. No game files are distributed he
 `ZeroMenuSpeed.ini` の `Multiplier` で倍率を変えられます（初期値 2.5、1.0 で元の速さ）。
 `[Targets]` の各項目を `0` にすると、その部分は元の速さのままになります。
 戦闘中のメニューのフェードも速くしたくない場合は、`WindowFade=0` にしてください。
+`[Fix]` の `ShopNameWindow=1` は、一部のショップ（交換屋、改造屋など）を出るときに落ちる不具合の修正です。有効のままにしてください。
+ゲームが落ちたときは `ZeroMenuSpeed_crash.log` に記録されます（`[Debug] CrashLog`）。
 `[MiniGame]` の `PokerSpeed` と `NotebookSpeed` で、ポーカーと手帳の速さを変えられます（1.0 で元の速さ、最大 10）。
 `[Turbo]` の `MaxFactor` で、設定画面で選べるターボ倍率の上限を変えられます（初期値 16、最大 64、6以下で元の範囲）。
 倍率を大きくするほど1フレームあたりの処理が増えるため、PCによってはカクつくことがあります。
