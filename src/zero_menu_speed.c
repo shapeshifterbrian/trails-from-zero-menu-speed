@@ -446,7 +446,7 @@ static void apply_patches(void) {
  * The game reads the turbo factors every frame straight from its settings objects:
  *     field  : int at 0x1404DBF94 (turboFactorField  setting + 0x64)
  *     battle : int at 0x1404DBF0C (turboFactorBattle setting + 0x64)
- * A key (game window in front) or a controller button combination cycles them through
+ * A key (game window in front) or a controller button (default L3) cycles them through
  * the list in [TurboToggle] Factors. Nothing is shown or played. Values are clamped to
  * 2..64: battle code computes factor/2 and divides by it, so 1 would crash.
  */
@@ -593,7 +593,7 @@ static void setup_turbo_toggle(u8 *base) {
 
     GetPrivateProfileStringA("TurboToggle", "Key", "F6", b, sizeof b, g_ini);
     g_tt_vk = parse_vk(b);
-    GetPrivateProfileStringA("TurboToggle", "PadButtons", "BACK+RB", b, sizeof b, g_ini);
+    GetPrivateProfileStringA("TurboToggle", "PadButtons", "L3", b, sizeof b, g_ini);
     g_tt_pad = parse_pad(b);
 
     log_s("turbo toggle: factors");
