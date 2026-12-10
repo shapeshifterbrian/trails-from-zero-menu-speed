@@ -56,6 +56,12 @@ DLLIMPORT BOOL    WINAPI DisableThreadLibraryCalls(HMODULE);
 DLLIMPORT HANDLE  WINAPI CreateFileA(const char *, DWORD, DWORD, void *, DWORD, DWORD, HANDLE);
 DLLIMPORT BOOL    WINAPI WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
 DLLIMPORT BOOL    WINAPI CloseHandle(HANDLE);
+DLLIMPORT HANDLE  WINAPI CreateThread(void *, SIZE_T, DWORD (WINAPI *)(void *), void *, DWORD, DWORD *);
+DLLIMPORT void    WINAPI Sleep(DWORD);
+DLLIMPORT DWORD   WINAPI GetCurrentProcessId(void);
+DLLIMPORT short   WINAPI GetAsyncKeyState(int);
+DLLIMPORT void *  WINAPI GetForegroundWindow(void);
+DLLIMPORT DWORD   WINAPI GetWindowThreadProcessId(void *, DWORD *);
 
 /* ---------- tiny libc replacements ---------- */
 #ifndef ZMS_TEST
@@ -423,7 +429,7 @@ static void apply_patches(void) {
     u8 *base = (u8 *)GetModuleHandleA(0);
     u32 menu, turbo, loops, fixes;
 
-    log_s("ZeroMenuSpeed v1.2.1\r\nini: "); log_s(g_ini);
+    log_s("ZeroMenuSpeed v1.3\r\nini: "); log_s(g_ini);
     log_s("\r\nimage base: "); log_hex((u64)base); log_s("\r\n");
 
     if (!ini_int("General", "Enabled", 1)) { log_s("disabled in ini, nothing patched\r\n"); return; }
@@ -434,6 +440,168 @@ static void apply_patches(void) {
     fixes = apply_fix_patches(base);
     log_s("done: "); log_dec(menu); log_s(" menu site(s), "); log_dec(turbo); log_s(" turbo setting(s), ");
     log_dec(loops); log_s(" minigame loop(s), "); log_dec(fixes); log_s(" fix(es) patched\r\n");
+}
+
+/* ---------- turbo factor hotkey ----------
+ * The game reads the turbo factors every frame straight from its settings objects:
+ *     field  : int at 0x1404DBF94 (turboFactorField  setting + 0x64)
+ *     battle : int at 0x1404DBF0C (turboFactorBattle setting + 0x64)
+ * A key (game window in front) or a controller button combination cycles them through
+ * the list in [TurboToggle] Factors. Nothing is shown or played. Values are clamped to
+ * 2..64: battle code computes factor/2 and divides by it, so 1 would crash.
+ */
+#define TURBO_FIELD_RVA  0x4DBF94u
+#define TURBO_BATTLE_RVA 0x4DBF0Cu
+
+static int  g_tt_factors[8];
+static int  g_tt_count;
+static int  g_tt_apply;          /* 1 field, 2 battle, 3 both */
+static int  g_tt_vk;
+static u16  g_tt_pad;            /* XInput button mask, 0 = off */
+static u16  g_tt_pad_held[4];    /* per controller: combo currently held (buttons masked) */
+static u8  *g_tt_base;
+
+static int str_ieq(const char *a, const char *b) {
+    for (;; a++, b++) {
+        char x = *a, y = *b;
+        if (x >= 'a' && x <= 'z') x -= 32;
+        if (y >= 'a' && y <= 'z') y -= 32;
+        if (x != y) return 0;
+        if (!x) return 1;
+    }
+}
+
+/* "F6", "F12", "A", "7", "0x75" -> virtual-key code; 0 if unknown */
+static int parse_vk(const char *s) {
+    int v = 0, i;
+    while (*s == ' ') s++;
+    if (!*s) return 0;
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+        for (i = 2; s[i]; i++) {
+            char c = s[i];
+            int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+            if (d < 0) break;
+            v = v * 16 + d;
+        }
+        return v > 0 && v < 256 ? v : 0;
+    }
+    if ((s[0] == 'F' || s[0] == 'f') && s[1] >= '1' && s[1] <= '9') {
+        v = s[1] - '0';
+        if (s[2] >= '0' && s[2] <= '9') v = v * 10 + (s[2] - '0');
+        return v >= 1 && v <= 24 ? 0x6F + v : 0;
+    }
+    if (!s[1] || s[1] == ' ') {
+        char c = s[0];
+        if (c >= 'a' && c <= 'z') c -= 32;
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) return c;
+    }
+    return 0;
+}
+
+/* "BACK+RB" -> XInput button mask; 0 if empty or unknown */
+static u16 parse_pad(const char *s) {
+    static const char *names[] = { "UP","DOWN","LEFT","RIGHT","START","BACK","L3","R3","LB","RB","","","A","B","X","Y" };
+    char tok[16];
+    u16 mask = 0;
+    int i, n;
+    while (*s) {
+        while (*s == ' ' || *s == '+') s++;
+        n = 0;
+        while (*s && *s != '+' && *s != ' ' && n < 15) tok[n++] = *s++;
+        tok[n] = 0;
+        if (!n) break;
+        for (i = 0; i < 16; i++) if (names[i][0] && str_ieq(tok, names[i])) break;
+        if (i == 16) return 0;
+        mask |= (u16)(1u << i);
+    }
+    return mask;
+}
+
+static void tt_cycle(void) {
+    int *field = (int *)(g_tt_base + TURBO_FIELD_RVA);
+    int *battle = (int *)(g_tt_base + TURBO_BATTLE_RVA);
+    int cur = (g_tt_apply & 1) ? *field : *battle;
+    int i, next;
+    for (i = 0; i < g_tt_count; i++) if (g_tt_factors[i] == cur) break;
+    next = g_tt_factors[i < g_tt_count ? (i + 1) % g_tt_count : 0];
+    if (g_tt_apply & 1) *(volatile int *)field = next;
+    if (g_tt_apply & 2) *(volatile int *)battle = next;
+}
+
+static int game_in_front(void) {
+    DWORD pid = 0;
+    void *w = GetForegroundWindow();
+    if (!w) return 0;
+    GetWindowThreadProcessId(w, &pid);
+    return pid == GetCurrentProcessId();
+}
+
+static DWORD WINAPI tt_key_thread(void *arg) {
+    int was = 0;
+    (void)arg;
+    for (;;) {
+        int down = (GetAsyncKeyState(g_tt_vk) & 0x8000) != 0;
+        if (down && !was && game_in_front()) tt_cycle();
+        was = down;
+        Sleep(15);
+    }
+}
+
+/* Called with every successful XInputGetState result. state+4 = wButtons. */
+static void tt_pad(DWORD idx, u8 *state) {
+    u16 *buttons = (u16 *)(state + 4);
+    if (!g_tt_pad || idx > 3) return;
+    if ((*buttons & g_tt_pad) == g_tt_pad) {
+        if (!g_tt_pad_held[idx]) { g_tt_pad_held[idx] = 1; tt_cycle(); }
+    } else if (!(*buttons & g_tt_pad)) {
+        g_tt_pad_held[idx] = 0;
+    }
+    /* while the combination is held (until all its buttons are released), hide those
+     * buttons from the game so the combination does not also trigger game actions */
+    if (g_tt_pad_held[idx]) *buttons &= (u16)~g_tt_pad;
+}
+
+static void setup_turbo_toggle(u8 *base) {
+    char b[96];
+    int i, v;
+    const char *p;
+    g_tt_base = base;
+    if (!ini_int("TurboToggle", "Enabled", 1)) { log_s("turbo toggle: off (ini)\r\n"); return; }
+    /* the two reads must exist as expected, or this is another game version */
+    if (!(base[0x2713F0] == 0x0F && base[0x2713F1] == 0xAF && base[0x2713F2] == 0x1D &&
+          *(int *)(base + 0x2713F3) == (int)(TURBO_FIELD_RVA - 0x2713F7) &&
+          base[0x157B9C] == 0x8B && base[0x157B9D] == 0x05 &&
+          *(int *)(base + 0x157B9E) == (int)(TURBO_BATTLE_RVA - 0x157BA2))) {
+        log_s("turbo toggle: SKIPPED - bytes differ (different game version?)\r\n");
+        return;
+    }
+    if (!GetPrivateProfileStringA("TurboToggle", "Factors", "2,4", b, sizeof b, g_ini)) str_cpy(b, "2,4");
+    g_tt_count = 0;
+    for (p = b; *p && g_tt_count < 8;) {
+        while (*p && (*p < '0' || *p > '9')) p++;
+        if (!*p) break;
+        v = 0;
+        while (*p >= '0' && *p <= '9') v = v * 10 + (*p++ - '0');
+        if (v < 2) v = 2;
+        if (v > 64) v = 64;
+        g_tt_factors[g_tt_count++] = v;
+    }
+    if (g_tt_count < 2) { g_tt_factors[0] = 2; g_tt_factors[1] = 4; g_tt_count = 2; }
+
+    GetPrivateProfileStringA("TurboToggle", "Apply", "both", b, sizeof b, g_ini);
+    g_tt_apply = str_ieq(b, "field") ? 1 : str_ieq(b, "battle") ? 2 : 3;
+
+    GetPrivateProfileStringA("TurboToggle", "Key", "F6", b, sizeof b, g_ini);
+    g_tt_vk = parse_vk(b);
+    GetPrivateProfileStringA("TurboToggle", "PadButtons", "BACK+RB", b, sizeof b, g_ini);
+    g_tt_pad = parse_pad(b);
+
+    log_s("turbo toggle: factors");
+    for (i = 0; i < g_tt_count; i++) { log_s(i ? "," : " "); log_dec((u32)g_tt_factors[i]); }
+    log_s(g_tt_apply == 1 ? ", field" : g_tt_apply == 2 ? ", battle" : ", field+battle");
+    log_s(", key vk "); log_dec((u32)g_tt_vk);
+    log_s(", pad mask "); log_dec(g_tt_pad); log_s("\r\n");
+    if (g_tt_vk) CreateThread(0, 0, tt_key_thread, 0, 0, 0);
 }
 
 /* ---------- XInput forwarding ---------- */
@@ -460,8 +628,11 @@ static void load_real(void) {
 #define ERROR_DEVICE_NOT_CONNECTED 1167
 
 DLLEXPORT DWORD WINAPI XInputGetState(DWORD idx, void *state) {
+    DWORD r;
     load_real();
-    return g_getState ? g_getState(idx, state) : ERROR_DEVICE_NOT_CONNECTED;
+    r = g_getState ? g_getState(idx, state) : ERROR_DEVICE_NOT_CONNECTED;
+    if (r == 0 && state && g_tt_base) tt_pad(idx, (u8 *)state);
+    return r;
 }
 
 DLLEXPORT DWORD WINAPI XInputSetState(DWORD idx, void *vib) {
@@ -480,6 +651,7 @@ BOOL WINAPI DllMain(HMODULE self, DWORD reason, void *reserved) {
         str_cat(logpath, "ZeroMenuSpeed.log");
         g_log = CreateFileA(logpath, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
         apply_patches();
+        if (ini_int("General", "Enabled", 1)) setup_turbo_toggle((u8 *)GetModuleHandleA(0));
         if (ini_int("Debug", "CrashLog", 1)) {
             extern void zms_crashlog_start(const char *dir);
             zms_crashlog_start(g_dir);

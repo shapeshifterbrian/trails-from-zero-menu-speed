@@ -25,3 +25,4 @@ EXPORTS
     AddVectoredExceptionHandler
     GetModuleHandleExA
     VirtualQuery
+    GetCurrentProcessId

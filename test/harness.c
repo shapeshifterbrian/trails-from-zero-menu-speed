@@ -43,6 +43,12 @@ BOOL DisableThreadLibraryCalls(HMODULE h) { (void)h; return 1; }
 HANDLE CreateFileA(const char *a, DWORD b, DWORD c, void *d, DWORD e, DWORD f, HANDLE g) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;(void)g; return (HANDLE)1; }
 BOOL WriteFile(HANDLE h, const void *b, DWORD n, DWORD *w, void *o) { (void)h; (void)o; fwrite(b, 1, n, stdout); *w = n; return 1; }
 BOOL CloseHandle(HANDLE h) { (void)h; return 1; }
+HANDLE CreateThread(void *a, SIZE_T b, DWORD (*c)(void *), void *d, DWORD e, DWORD *f) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return (HANDLE)1; }
+void Sleep(DWORD a) { (void)a; }
+DWORD GetCurrentProcessId(void) { return 42; }
+short GetAsyncKeyState(int k) { (void)k; return 0; }
+void *GetForegroundWindow(void) { return (void *)1; }
+DWORD GetWindowThreadProcessId(void *w, DWORD *pid) { (void)w; *pid = 42; return 1; }
 
 typedef u32 (*stubfn)(u64 rdi, u64 rsi, u64 rdx, u64 rcx);
 
@@ -166,6 +172,28 @@ int main(int argc, char **argv) {
         __asm__ volatile("mov %2,%%rcx\n\tcall *%1\n\tmovss %%xmm0,%0" : "=m"(a) : "r"(stub), "r"(win) : "rcx","xmm0","memory","cc");
         printf("shop fix: real window -> alpha %.1f\n", a);
         if (a != 128.0f) fail = 1;
+    }
+    /* --- turbo toggle --- */
+    {
+        printf("parse_vk F6=%#x F12=%#x A=%#x 7=%#x 0x75=%#x bad=%d\n", parse_vk("F6"), parse_vk("f12"), parse_vk("a"), parse_vk("7"), parse_vk("0x75"), parse_vk("Esc"));
+        printf("parse_pad BACK+RB=%#x l3+r3=%#x bad=%#x\n", parse_pad("BACK+RB"), parse_pad("l3 + r3"), parse_pad("BACK+ZZ"));
+        if (parse_vk("F6") != 0x75 || parse_vk("f12") != 0x7B || parse_pad("BACK+RB") != 0x220 || parse_pad("BACK+ZZ") != 0) fail = 1;
+        g_log = (HANDLE)1;
+        setup_turbo_toggle(g_image);
+        int *field = (int *)(g_image + TURBO_FIELD_RVA), *battle = (int *)(g_image + TURBO_BATTLE_RVA);
+        *field = 2; *battle = 4;   /* game defaults */
+        tt_cycle(); printf("cycle1 field %d battle %d\n", *field, *battle); if (*field != 4 || *battle != 4) fail = 1;
+        tt_cycle(); printf("cycle2 field %d battle %d\n", *field, *battle); if (*field != 2 || *battle != 2) fail = 1;
+        *field = 7; tt_cycle(); printf("unlisted 7 -> field %d\n", *field); if (*field != 2) fail = 1;
+        /* controller: press BACK, then BACK+RB, hold, release RB, release all */
+        u8 st[16]; u16 *btn = (u16 *)(st + 4); int f0;
+        *field = 2; f0 = *field;
+        struct { u16 in; const char *what; } seq[] = { {0x0020,"BACK"}, {0x0220,"BACK+RB"}, {0x0220,"hold"}, {0x1220,"hold+A"}, {0x0020,"release RB"}, {0x0000,"release all"}, {0x0020,"BACK again"} };
+        for (unsigned i = 0; i < sizeof seq / sizeof seq[0]; i++) {
+            *btn = seq[i].in; tt_pad(0, st);
+            printf("  pad %-12s in %#06x -> game sees %#06x, field %d\n", seq[i].what, seq[i].in, *btn, *field);
+        }
+        if (*field != 4 || f0 != 2) fail = 1;
     }
     FILE *o = fopen("/tmp/stubs.bin", "wb");
     u8 *first = g_image + g_sites[0].rva; u8 *stubs = first + 5 + *(int32_t *)(first + 1);
