@@ -187,6 +187,16 @@ int main(int argc, char **argv) {
         *field = 7; tt_cycle(); printf("unlisted 7 -> field %d\n", *field); if (*field != 2) fail = 1;
         /* controller: press BACK, then BACK+RB, hold, release RB, release all */
         u8 st[16]; u16 *btn = (u16 *)(st + 4); int f0;
+        if (g_tt_pad != 0x40) { printf("default pad mask not L3\n"); fail = 1; }
+        /* single button (L3): press, hold, release */
+        *field = 2;
+        *btn = 0x40; tt_pad(1, st); int l3a = *field, l3seen = *btn;
+        *btn = 0x40; tt_pad(1, st); int l3b = *field;
+        *btn = 0x00; tt_pad(1, st);
+        *btn = 0x40; tt_pad(1, st); int l3c = *field;
+        printf("  L3 press -> field %d (game sees %#x), hold -> %d, press again -> %d\n", l3a, l3seen, l3b, l3c);
+        if (l3a != 4 || l3seen != 0 || l3b != 4 || l3c != 2) fail = 1;
+        g_tt_pad = 0x220;   /* combination test */
         *field = 2; f0 = *field;
         struct { u16 in; const char *what; } seq[] = { {0x0020,"BACK"}, {0x0220,"BACK+RB"}, {0x0220,"hold"}, {0x1220,"hold+A"}, {0x0020,"release RB"}, {0x0000,"release all"}, {0x0020,"BACK again"} };
         for (unsigned i = 0; i < sizeof seq / sizeof seq[0]; i++) {
