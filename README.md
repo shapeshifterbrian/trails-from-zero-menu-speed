@@ -1,4 +1,4 @@
-# Trails from Zero – Menu Speed (ZeroMenuSpeed)
+# Speedmod – Trails from Zero
 
 Speeds up the menu open/close animations in **The Legend of Heroes: Trails from Zero** (Steam, PC),
 the casino poker minigame and the notebook, and lets you pick a faster turbo (high speed mode)
