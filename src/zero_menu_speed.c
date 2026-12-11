@@ -376,6 +376,28 @@ static u32 apply_fix_patches(u8 *base) {
     return n;
 }
 
+/* ---------- hide the turbo (high speed mode) overlay ----------
+ * The overlay object at game+0x260 keeps a fade level at +0x168 (0..10, rising while
+ * turbo is on). Its draw routine skips drawing when the level is <= 0:
+ *     0x14025EF2F  jle 0x14025F03B   (0F 8E 06 01 00 00)
+ * Making that jump unconditional (E9 07 01 00 00 90) skips the two draw calls; the
+ * skipped block only prepares arguments for them, so no game state is affected.
+ */
+static u32 apply_overlay_patch(u8 *base) {
+    static const u8 orig[6] = { 0x0F,0x8E,0x06,0x01,0x00,0x00 };
+    static const u8 repl[6] = { 0xE9,0x07,0x01,0x00,0x00,0x90 };
+    u8 *site = base + 0x25EF2F;
+    DWORD old;
+    if (!ini_int("Display", "HideTurboOverlay", 1)) { log_s("turbo overlay: shown (ini)\r\n"); return 0; }
+    if (!bytes_eq(site, orig, 6)) { log_s("turbo overlay: SKIPPED - bytes differ (different game version?)\r\n"); return 0; }
+    if (!VirtualProtect(site, 6, PAGE_EXECUTE_READWRITE, &old)) { log_s("turbo overlay: SKIPPED - VirtualProtect failed\r\n"); return 0; }
+    memcpy(site, repl, 6);
+    VirtualProtect(site, 6, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), site, 6);
+    log_s("turbo overlay: hidden\r\n");
+    return 1;
+}
+
 /* ---------- menu animation speed ---------- */
 static u32 apply_menu_patches(u8 *base) {
     u8 *stubs, *s;
@@ -429,7 +451,7 @@ static void apply_patches(void) {
     u8 *base = (u8 *)GetModuleHandleA(0);
     u32 menu, turbo, loops, fixes;
 
-    log_s("ZeroMenuSpeed v1.3\r\nini: "); log_s(g_ini);
+    log_s("ZeroMenuSpeed v1.3.1\r\nini: "); log_s(g_ini);
     log_s("\r\nimage base: "); log_hex((u64)base); log_s("\r\n");
 
     if (!ini_int("General", "Enabled", 1)) { log_s("disabled in ini, nothing patched\r\n"); return; }
@@ -438,6 +460,7 @@ static void apply_patches(void) {
     turbo = apply_turbo_patches(base);
     loops = apply_loop_patches(base);
     fixes = apply_fix_patches(base);
+    fixes += apply_overlay_patch(base);
     log_s("done: "); log_dec(menu); log_s(" menu site(s), "); log_dec(turbo); log_s(" turbo setting(s), ");
     log_dec(loops); log_s(" minigame loop(s), "); log_dec(fixes); log_s(" fix(es) patched\r\n");
 }

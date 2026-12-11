@@ -173,6 +173,13 @@ int main(int argc, char **argv) {
         printf("shop fix: real window -> alpha %.1f\n", a);
         if (a != 128.0f) fail = 1;
     }
+    /* --- turbo overlay hidden: decode the patched jump --- */
+    {
+        u8 *site = g_image + 0x25EF2F;
+        long to = (long)(0x14025EF34 + *(int32_t *)(site + 1));
+        printf("overlay: %02x ... jmp -> %#lx (want 0x14025f03b), nop %02x\n", site[0], to, site[5]);
+        if (site[0] != 0xE9 || to != 0x14025F03B || site[5] != 0x90) fail = 1;
+    }
     /* --- turbo toggle --- */
     {
         printf("parse_vk F6=%#x F12=%#x A=%#x 7=%#x 0x75=%#x bad=%d\n", parse_vk("F6"), parse_vk("f12"), parse_vk("a"), parse_vk("7"), parse_vk("0x75"), parse_vk("Esc"));
