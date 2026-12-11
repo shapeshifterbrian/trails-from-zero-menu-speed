@@ -611,7 +611,7 @@ static void setup_turbo_toggle(u8 *base) {
     }
     if (g_tt_count < 2) { g_tt_factors[0] = 2; g_tt_factors[1] = 4; g_tt_count = 2; }
 
-    GetPrivateProfileStringA("TurboToggle", "Apply", "both", b, sizeof b, g_ini);
+    GetPrivateProfileStringA("TurboToggle", "Apply", "field", b, sizeof b, g_ini);
     g_tt_apply = str_ieq(b, "field") ? 1 : str_ieq(b, "battle") ? 2 : 3;
 
     GetPrivateProfileStringA("TurboToggle", "Key", "F6", b, sizeof b, g_ini);

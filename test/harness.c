@@ -188,6 +188,11 @@ int main(int argc, char **argv) {
         g_log = (HANDLE)1;
         setup_turbo_toggle(g_image);
         int *field = (int *)(g_image + TURBO_FIELD_RVA), *battle = (int *)(g_image + TURBO_BATTLE_RVA);
+        if (g_tt_apply != 1) { printf("default apply not field\n"); fail = 1; }
+        *field = 2; *battle = 4;
+        tt_cycle(); printf("field-only: field %d battle %d\n", *field, *battle); if (*field != 4 || *battle != 4) fail = 1;
+        tt_cycle(); printf("field-only: field %d battle %d\n", *field, *battle); if (*field != 2 || *battle != 4) fail = 1;
+        g_tt_apply = 3;            /* both */
         *field = 2; *battle = 4;   /* game defaults */
         tt_cycle(); printf("cycle1 field %d battle %d\n", *field, *battle); if (*field != 4 || *battle != 4) fail = 1;
         tt_cycle(); printf("cycle2 field %d battle %d\n", *field, *battle); if (*field != 2 || *battle != 2) fail = 1;
