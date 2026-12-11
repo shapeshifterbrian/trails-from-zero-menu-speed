@@ -11,6 +11,7 @@ The game's turbo mode does not affect menus; this mod does, without touching any
 - Field, battle actions, events, BGM and voices keep their normal speed
 - The game executable is not modified; the change is applied in memory at startup
 - Speeds up the casino poker minigame (default 3×) and the notebook: page flips, open/close, tab switching (default 2.5×)
+- Switch the turbo factor while playing with **F6** or the controller's **L3** (default 2× ⇄ 4×), with no sound or on-screen indicator
 - Raises the turbo factor limit (field and battle) from 6× to 16× by default; pick the factor in the game's own settings
 - Speed and individual targets are configurable via an `.ini` file
 
@@ -44,6 +45,11 @@ To uninstall, delete `xinput9_1_0.dll` and `ZeroMenuSpeed.ini`.
 | `[Targets] ExtraMenu` | `1` | Extra / record menus |
 | `[MiniGame] PokerSpeed` | `3.0` | Casino minigame loop (poker). `1.0` = original speed. Max 10 |
 | `[MiniGame] NotebookSpeed` | `2.5` | Notebook loop (page flip, open/close, tabs). `1.0` = original speed. Max 10 |
+| `[TurboToggle] Enabled` | `1` | Turbo factor switching with a key / controller button |
+| `[TurboToggle] Factors` | `2,4` | Factors to cycle through (2–64, up to 8) |
+| `[TurboToggle] Apply` | `both` | `field`, `battle` or `both` |
+| `[TurboToggle] Key` | `F6` | Keyboard key (F1–F24, A–Z, 0–9 or `0x..`), only while the game window is in front. Empty = off |
+| `[TurboToggle] PadButtons` | `L3` | Controller button(s), e.g. `L3` or `BACK+RB`. Hidden from the game while held. Empty = off |
 | `[Fix] ShopNameWindow` | `1` | Fixes a crash when leaving some shops (see below). Keep it on |
 | `[Debug] CrashLog` | `1` | Writes `ZeroMenuSpeed_crash.log` if the game crashes; no effect otherwise |
 | `[Debug] Profile` | `0` | `1` enables the sampling profiler (see below) |
@@ -111,6 +117,15 @@ the settings screen offers the higher values. The game uses the value as a plain
 | `0x140118366` | `turboFactorBattle` maximum |
 | `0x140118390` | `turboFactorField` maximum |
 
+### Turbo factor switching
+
+The game reads the turbo factors every frame straight from its settings objects
+(`0x1404DBF94` field, `0x1404DBF0C` battle). Pressing the key (checked from a background
+thread, only while the game window is in front) or the controller button (seen in the
+`XInputGetState` calls the proxy DLL forwards) writes the next factor from the list. The
+controller buttons are removed from the state passed to the game while they are held.
+Factors are clamped to 2–64, because battle code divides by `factor / 2`.
+
 ### Shop crash fix
 
 `CShopNameWindow` (draw routine `0x1402CC300`) reads the opacity (`+0x13C`) of a neighbouring
@@ -166,6 +181,7 @@ NIS America or PH3 Games. Use at your own risk. No game files are distributed he
 - フィールド、戦闘の行動、イベント、BGM、ボイスの速さは変わりません
 - カジノのポーカー（初期値 3倍）と手帳（ページめくり・開閉・タブ切り替え、初期値 2.5倍）を速くします
 - ターボ（ハイスピードモード）倍率の上限を、6倍から16倍（初期値）に引き上げます。倍率はゲームの設定画面で選びます
+- **F6** キーかコントローラーの **L3** で、プレイ中にターボ倍率を切り替えられます（初期値 2倍 ⇄ 4倍、音や表示はなし）
 - ゲームのexeは書き換えません（起動時にメモリ上で変更します）
 - 速さや対象の項目は、iniファイルで変更できます
 
@@ -187,6 +203,7 @@ NIS America or PH3 Games. Use at your own risk. No game files are distributed he
 `ZeroMenuSpeed.ini` の `Multiplier` で倍率を変えられます（初期値 2.5、1.0 で元の速さ）。
 `[Targets]` の各項目を `0` にすると、その部分は元の速さのままになります。
 戦闘中のメニューのフェードも速くしたくない場合は、`WindowFade=0` にしてください。
+`[TurboToggle]` で、切り替える倍率（`Factors=2,4`）、対象（`Apply=both`）、キー（`Key=F6`）、コントローラーのボタン（`PadButtons=L3`）を変えられます。
 `[Fix]` の `ShopNameWindow=1` は、一部のショップ（交換屋、改造屋など）を出るときに落ちる不具合の修正です。有効のままにしてください。
 ゲームが落ちたときは `ZeroMenuSpeed_crash.log` に記録されます（`[Debug] CrashLog`）。
 `[MiniGame]` の `PokerSpeed` と `NotebookSpeed` で、ポーカーと手帳の速さを変えられます（1.0 で元の速さ、最大 10）。
