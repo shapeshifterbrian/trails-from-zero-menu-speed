@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speedmod 設定</title>
+<style>
+  :root {
+    --bg: #0f1216;
+    --panel: #171b21;
+    --panel-2: #1d222a;
+    --line: #2a313b;
+    --text: #e7eaee;
+    --muted: #8d97a5;
+    --accent: #5ad1b5;
+    --accent-dim: #2b6b5d;
+    --warn: #f0b35a;
+    --danger: #ef6f6c;
+    --radius: 14px;
+    --font: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; }
+  body { min-height: 100vh; }
+
+  header {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px 28px;
+    background: rgba(15, 18, 22, 0.86);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; flex-direction: column; line-height: 1.2; }
+  .brand b { font-size: 18px; letter-spacing: 0.02em; }
+  .brand span { color: var(--muted); font-size: 12px; }
+  .file { margin-left: 8px; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; min-width: 0; }
+  .file .name { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+  .dot.dirty { background: var(--warn); }
+  .dot.saved { background: var(--accent); }
+  .spacer { flex: 1; }
+  button {
+    font: inherit; color: var(--text); background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: 10px;
+    padding: 8px 14px; cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  button:hover { background: #252b35; border-color: #3a4350; }
+  button.primary { background: var(--accent); color: #0b1714; border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { background: #73dcc3; }
+  button:disabled { opacity: .45; cursor: default; }
+
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 28px 64px; }
+  .banner {
+    display: none; margin-bottom: 18px; padding: 12px 16px;
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+    color: var(--muted);
+  }
+  .banner.show { display: flex; align-items: center; gap: 12px; }
+  .banner b { color: var(--text); }
+
+  .master {
+    display: flex; align-items: center; gap: 16px;
+    padding: 18px 20px; margin-bottom: 18px;
+    background: linear-gradient(135deg, #18231f, #171b21 60%);
+    border: 1px solid var(--line); border-radius: var(--radius);
+  }
+  .master .t { font-size: 16px; font-weight: 600; }
+  .master .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  .grid { columns: 2 440px; column-gap: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 0 8px; break-inside: avoid; margin-bottom: 18px; display: inline-block; width: 100%; }
+  .card h2 { margin: 0; padding: 14px 20px 8px; font-size: 13px; font-weight: 600; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+  .card h2 .ic { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: var(--panel-2); color: var(--accent); font-size: 12px; }
+
+  .row { display: flex; align-items: center; gap: 14px; padding: 11px 20px; border-radius: 10px; margin: 0 6px; cursor: default; }
+  .row:hover { background: var(--panel-2); }
+  .row .lbl { flex: 1; min-width: 0; }
+  .row .lbl .n { font-weight: 500; }
+  .row .lbl .k { color: var(--muted); font-size: 11px; font-family: ui-monospace, Consolas, monospace; margin-top: 2px; }
+  .row.sub { padding-left: 34px; }
+  .row.off { opacity: .45; }
+  .row.col { flex-direction: column; align-items: stretch; gap: 10px; }
+  .row.col .head { display: flex; align-items: center; gap: 14px; }
+
+  /* toggle */
+  .tg { position: relative; width: 42px; height: 24px; flex: none; }
+  .tg input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .tg span { position: absolute; inset: 0; background: #2c333d; border-radius: 99px; transition: background .2s; cursor: pointer; }
+  .tg span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #c7ced8; transition: transform .2s, background .2s; }
+  .tg input:checked + span { background: var(--accent-dim); }
+  .tg input:checked + span::after { transform: translateX(18px); background: var(--accent); }
+  .tg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* slider */
+  .sl { display: flex; align-items: center; gap: 12px; }
+  .sl input[type=range] { flex: 1; -webkit-appearance: none; appearance: none; height: 6px; border-radius: 99px; outline: none;
+    background: linear-gradient(to right, var(--accent-dim) 0, var(--accent) var(--p, 0%), #2c333d var(--p, 0%)); }
+  .sl input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid #0f1216; box-shadow: 0 0 0 1px var(--accent); cursor: pointer; }
+  .sl input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 3px solid #0f1216; cursor: pointer; }
+  .val { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); }
+  .val small { color: var(--muted); font-weight: 400; }
+
+  /* segmented */
+  .seg { display: flex; align-self: flex-start; background: #12161b; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 7px; color: var(--muted); }
+  .seg button.on { background: var(--panel-2); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+
+  /* chips */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px; background: #12161b; border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .chip button { border: 0; background: transparent; padding: 0 2px; color: var(--muted); line-height: 1; }
+  .chip button:hover { color: var(--danger); background: transparent; }
+  .addnum { width: 96px; font: inherit; color: var(--text); background: #12161b; border: 1px dashed var(--line); border-radius: 99px; padding: 5px 10px; outline: none; }
+  .addnum:focus { border-color: var(--accent); border-style: solid; }
+
+  .pad { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pad button { padding: 6px 11px; min-width: 44px; font-size: 12px; border-radius: 8px; background: #12161b; color: var(--muted); }
+  .pad button.on { background: var(--accent-dim); color: var(--text); border-color: var(--accent); }
+
+  .keycap {
+    min-width: 110px; text-align: center; font: inherit; font-weight: 600;
+    padding: 7px 12px; border-radius: 10px; background: #12161b; color: var(--text);
+    border: 1px solid var(--line); border-bottom-width: 3px; cursor: pointer;
+  }
+  .keycap.listen { border-color: var(--accent); color: var(--accent); }
+  .muted { color: var(--muted); font-size: 12px; }
+
+  /* tooltip */
+  #tip {
+    position: fixed; z-index: 50; pointer-events: none;
+    max-width: 340px; padding: 12px 14px;
+    background: #20262f; border: 1px solid #36404c; border-radius: 12px;
+    box-shadow: 0 14px 40px rgba(0,0,0,.45);
+    opacity: 0; transform: translateY(4px); transition: opacity .12s, transform .12s;
+    line-height: 1.6;
+  }
+  #tip.show { opacity: 1; transform: none; }
+  #tip .tt { font-weight: 600; margin-bottom: 4px; }
+  #tip .tk { color: var(--accent); font-family: ui-monospace, Consolas, monospace; font-size: 11px; margin-bottom: 6px; }
+  #tip .td { color: #c5ccd6; font-size: 13px; }
+  #tip .tn { margin-top: 8px; color: var(--warn); font-size: 12px; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); z-index: 60;
+    padding: 10px 16px; border-radius: 12px; background: #20262f; border: 1px solid #36404c;
+    opacity: 0; transition: opacity .2s, transform .2s;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #drop { position: fixed; inset: 0; z-index: 70; display: none; place-items: center; background: rgba(15,18,22,.8); border: 3px dashed var(--accent); font-size: 18px; }
+  #drop.show { display: grid; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 28px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><b>Speedmod</b><span>英雄伝説 零の軌跡 · 設定</span></div>
+  <div class="file"><span class="dot" id="dot"></span><span class="name" id="fname">ini 未読み込み（初期値を表示中）</span></div>
+  <div class="spacer"></div>
+  <button id="btnOpen" title="">iniを開く</button>
+  <button id="btnReset">初期値に戻す</button>
+  <button id="btnSave" class="primary">保存</button>
+</header>
+
+<main>
+  <div class="banner" id="reopen">
+    <span>前回の <b id="lastName"></b> をもう一度開けます。</span>
+    <div class="spacer"></div>
+    <button id="btnReopen">開く</button>
+  </div>
+
+  <div class="master" data-tip="General.Enabled">
+    <div style="flex:1">
+      <div class="t">Mod を有効にする</div>
+      <div class="s">オフにすると、DLLを置いたままでもすべての機能が止まります</div>
+    </div>
+    <label class="tg"><input type="checkbox" data-key="General.Enabled"><span></span></label>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <footer>
+    設定はゲームの再起動後に反映されます。保存先はゲームフォルダの <b>ZeroMenuSpeed.ini</b> です。<br>
+    コメントや、この画面にない行は、iniの中にそのまま残ります。
+  </footer>
+</main>
+
+<div id="tip"></div>
+<div id="toast"></div>
+<div id="drop">ZeroMenuSpeed.ini をここにドロップ</div>
+<input type="file" id="filein" accept=".ini,text/plain" hidden>
+
+<script>
+"use strict";
+
+/* ---------------- settings schema ---------------- */
+const SCHEMA = [
+  { title: "メニュー", icon: "≡", items: [
+    { key: "Speed.Multiplier", type: "float", min: 1, max: 10, step: 0.25, def: 2.5, unit: "倍",
+      name: "メニューの速さ",
+      desc: "メニューやウィンドウを開閉するときのアニメーション（スライドやフェード）の速さです。1.0で元の速さになります。フィールドや戦闘の速さ、BGM、ボイスには影響しません。" },
+    { key: "Targets.WindowFade", type: "bool", def: true, sub: true, name: "ウィンドウのフェード",
+      desc: "ほとんどのメニュー画面で共通のフェードイン・フェードアウトです。戦闘中のメニューも含みます。戦闘中のメニューを元の速さにしたい場合はオフにしてください。" },
+    { key: "Targets.CampTop", type: "bool", def: true, sub: true, name: "キャンプメニューのスライド",
+      desc: "キャンプメニューを開いたとき、項目が順番にスライドして出てくるアニメーションです。" },
+    { key: "Targets.CampMenu", type: "bool", def: true, sub: true, name: "キャンプメニューの項目表示",
+      desc: "キャンプメニュー内の項目がフェードで表示されるアニメーションです。" },
+    { key: "Targets.CampSubAnim", type: "bool", def: true, sub: true, name: "キャンプメニューの補助アニメーション",
+      desc: "キャンプメニュー内で動く、なめらかなスライドの補助アニメーションです。" },
+    { key: "Targets.SystemMenu", type: "bool", def: true, sub: true, name: "システム・手帳・ショップのトップ",
+      desc: "システムメニュー、手帳、ショップのトップ画面のアニメーションです。" },
+    { key: "Targets.ExtraMenu", type: "bool", def: true, sub: true, name: "エクストラ・記録メニュー",
+      desc: "エクストラメニューや記録メニューのアニメーションです。" },
+  ]},
+  { title: "ミニゲーム・手帳", icon: "♠", items: [
+    { key: "MiniGame.PokerSpeed", type: "float", min: 1, max: 10, step: 0.25, def: 3.0, unit: "倍",
+      name: "ポーカーの速さ",
+      desc: "カジノのポーカー全体（カードを配る・交換する・結果の表示など）の速さです。1.0で元の速さになります。",
+      note: "カジノのほかのミニゲームも同じ仕組みで動いている場合は、そちらも速くなります。" },
+    { key: "MiniGame.NotebookSpeed", type: "float", min: 1, max: 10, step: 0.25, def: 2.5, unit: "倍",
+      name: "手帳の速さ",
+      desc: "手帳のページめくり、開閉、タブ（カテゴリ）の切り替えの速さです。1.0で元の速さになります。",
+      note: "手帳のウィンドウのフェードには「メニューの速さ」もかかるため、ほぼ一瞬で切り替わります。" },
+  ]},
+  { title: "ターボ（ハイスピードモード）", icon: "»", items: [
+    { key: "Turbo.MaxFactor", type: "int", min: 6, max: 64, step: 1, def: 16, unit: "倍",
+      name: "設定画面で選べる上限",
+      desc: "ゲームの設定画面で選べるターボ倍率の上限です。元のゲームは6倍までです。倍率そのものは、ゲームの設定画面（ゲーム → ターボ）で選びます。6にすると元の範囲に戻ります。",
+      note: "倍率を大きくするほど1フレームあたりの処理が増えるため、PCによってはカクつくことがあります。" },
+    { key: "Display.HideTurboOverlay", type: "bool", def: true, name: "右上のターボ表示を消す",
+      desc: "ターボ中に画面右上に出るハイスピードモードのアイコンと文字を表示しないようにします。ターボの動作には影響しません。" },
+  ]},
+  { title: "ターボ倍率の切り替え", icon: "⇄", items: [
+    { key: "TurboToggle.Enabled", type: "bool", def: true, name: "切り替えを使う",
+      desc: "プレイ中に、キーかコントローラーのボタンを押すたびに、ターボ倍率を下のリストの順に切り替えます。音や画面表示は出ません。ターボそのものは、これまでどおりターボのキー・ボタンで使います。" },
+    { key: "TurboToggle.Factors", type: "list", def: [2, 4], min: 2, max: 64, maxItems: 8, dependsOn: "TurboToggle.Enabled",
+      name: "切り替える倍率",
+      desc: "押すたびにこの順で切り替わります（2〜64、最大8個）。リストにない倍率になっているときは、先頭の倍率に戻ります。",
+      note: "倍率は最低2です。戦闘の処理に「倍率÷2」で割り算する箇所があり、1だとゲームが落ちるためです。" },
+    { key: "TurboToggle.Apply", type: "choice", def: "field", dependsOn: "TurboToggle.Enabled",
+      options: [["field", "フィールド"], ["battle", "戦闘"], ["both", "両方"]],
+      name: "切り替える対象",
+      desc: "切り替えるのがフィールドのターボ倍率か、戦闘のターボ倍率か、その両方かを選びます。対象にしないほうは、ゲームの設定画面で選んだ倍率のままです。" },
+    { key: "TurboToggle.Key", type: "key", def: "F6", dependsOn: "TurboToggle.Enabled",
+      name: "キーボードのキー",
+      desc: "切り替えに使うキーです。クリックしてから使いたいキーを押してください（F1〜F24、A〜Z、0〜9）。Backspaceで無効にできます。ゲームのウィンドウが前面にあるときだけ反応します。",
+      note: "調査モード（Profile）がオンのときは、F5〜F7が記録用にも使われます。" },
+    { key: "TurboToggle.PadButtons", type: "pad", def: "L3", dependsOn: "TurboToggle.Enabled",
+      name: "コントローラーのボタン",
+      desc: "切り替えに使うボタンです。複数選ぶと同時押しになります。押している間、そのボタンはゲームに伝わりません。何も選ばないと無効になります。" },
+  ]},
+  { title: "修正・その他", icon: "✓", items: [
+    { key: "Fix.ShopNameWindow", type: "bool", def: true, name: "ショップのクラッシュ修正",
+      desc: "交換屋や改造屋などのショップを出るときにゲームが落ちる不具合の修正です。フェードを速くすると起きやすくなる、元のゲームの確認漏れを直しています。",
+      note: "オンのままにしておくことをおすすめします。" },
+    { key: "Debug.CrashLog", type: "bool", def: true, name: "クラッシュの記録",
+      desc: "ゲームが落ちたときに、落ちた場所などを ZeroMenuSpeed_crash.log に書き出します。それ以外のときはゲームの動作に影響しません。" },
+    { key: "Debug.Profile", type: "bool", def: false, name: "調査モード",
+      desc: "Modの開発用の記録機能です。F5〜F7キーで、動いている処理の記録をとります。普段はオフにしてください（オンの間はCPUを少し余分に使います）。" },
+  ]},
+];
+
+const PAD_BUTTONS = ["A","B","X","Y","LB","RB","BACK","START","L3","R3","UP","DOWN","LEFT","RIGHT"];
+
+/* ---------------- ini handling (keeps comments and unknown lines) ---------------- */
+const Ini = {
+  get(text, section, key) {
+    let cur = null;
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line[0] === ";" || line[0] === "#") continue;
+      const m = line.match(/^\[(.+)\]$/);
+      if (m) { cur = m[1].trim().toLowerCase(); continue; }
+      if (cur !== section.toLowerCase()) continue;
+      const eq = line.indexOf("=");
+      if (eq > 0 && line.slice(0, eq).trim().toLowerCase() === key.toLowerCase()) return line.slice(eq + 1).trim();
+    }
+    return undefined;
+  },
+  set(text, section, key, value) {
+    const nl = text.includes("\r\n") ? "\r\n" : "\n";
+    const lines = text.length ? text.split(/\r?\n/) : [];
+    let cur = null, secStart = -1, secEnd = -1;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      const m = line.match(/^\[(.+)\]$/);
+      if (m) {
+        if (cur === section.toLowerCase()) { secEnd = i; break; }
+        cur = m[1].trim().toLowerCase();
+        if (cur === section.toLowerCase()) secStart = i;
+        continue;
+      }
+      if (cur !== section.toLowerCase() || !line || line[0] === ";" || line[0] === "#") continue;
+      const eq = line.indexOf("=");
+      if (eq > 0 && line.slice(0, eq).trim().toLowerCase() === key.toLowerCase()) {
+        const indent = lines[i].match(/^\s*/)[0];
+        const k = lines[i].trim().slice(0, eq).trimEnd();
+        lines[i] = indent + k + "=" + value;
+        return lines.join(nl);
+      }
+    }
+    if (secStart >= 0) {
+      if (secEnd < 0) secEnd = lines.length;
+      let at = secEnd;
+      while (at - 1 > secStart && lines[at - 1].trim() === "") at--;
+      lines.splice(at, 0, key + "=" + value);
+      return lines.join(nl);
+    }
+    while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
+    if (lines.length) lines.push("");
+    lines.push("[" + section + "]", key + "=" + value, "");
+    return lines.join(nl);
+  },
+};
+
+/* ---------------- value conversion ---------------- */
+function parseValue(item, s) {
+  if (s === undefined) return clone(item.def);
+  switch (item.type) {
+    case "bool": return /^\s*[1-9]/.test(s);
+    case "float": case "int": {
+      const v = parseFloat(s);
+      if (!isFinite(v)) return item.def;
+      return Math.min(item.max, Math.max(item.min, v));
+    }
+    case "list": {
+      const v = (s.match(/\d+/g) || []).map(Number).map(x => Math.min(item.max, Math.max(item.min, x))).slice(0, item.maxItems);
+      return v.length >= 2 ? v : clone(item.def);
+    }
+    case "choice": {
+      const l = s.toLowerCase();
+      return item.options.some(o => o[0] === l) ? l : item.def;
+    }
+    case "key": return s.trim().toUpperCase();
+    case "pad": return s.split("+").map(x => x.trim().toUpperCase()).filter(x => PAD_BUTTONS.includes(x)).join("+");
+  }
+  return s;
+}
+function formatValue(item, v) {
+  switch (item.type) {
+    case "bool": return v ? "1" : "0";
+    case "float": { const s = String(Math.round(v * 100) / 100); return s.includes(".") ? s : s + ".0"; }
+    case "int": return String(Math.round(v));
+    case "list": return v.join(",");
+    default: return String(v);
+  }
+}
+const clone = v => Array.isArray(v) ? v.slice() : v;
+const ALL = [{ key: "General.Enabled", type: "bool", def: true, name: "Mod を有効にする",
+  desc: "オフにすると、DLLを置いたままでもModのすべての機能（メニュー・ミニゲームの高速化、ターボ関連、修正）が止まります。クラッシュの記録だけは動きます。" }]
+  .concat(...SCHEMA.map(c => c.items));
+const BY_KEY = Object.fromEntries(ALL.map(i => [i.key, i]));
+
+/* ---------------- state ---------------- */
+let iniText = "";
+let fileHandle = null;
+let fileName = null;
+let values = {};
+let dirty = false;
+
+function loadFromText(text) {
+  iniText = text;
+  for (const item of ALL) {
+    const [sec, key] = item.key.split(".");
+    values[item.key] = parseValue(item, Ini.get(text, sec, key));
+  }
+  render();
+}
+function buildText() {
+  let t = iniText;
+  for (const item of ALL) {
+    const [sec, key] = item.key.split(".");
+    t = Ini.set(t, sec, key, formatValue(item, values[item.key]));
+  }
+  return t;
+}
+function setDirty(d) {
+  dirty = d;
+  const dot = document.getElementById("dot");
+  dot.className = "dot" + (d ? " dirty" : fileName ? " saved" : "");
+}
+function setValue(key, v) { values[key] = v; setDirty(true); render(); }
+
+/* ---------------- rendering ---------------- */
+const grid = document.getElementById("grid");
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k));
+  return e;
+}
+function label(item) {
+  return el("div", { class: "lbl" }, el("div", { class: "n" }, item.name), el("div", { class: "k" }, item.key.replace(".", " · ")));
+}
+function toggle(item) {
+  const input = el("input", { type: "checkbox", onchange: e => setValue(item.key, e.target.checked) });
+  input.checked = !!values[item.key];
+  return el("label", { class: "tg" }, input, el("span"));
+}
+function slider(item) {
+  const v = values[item.key];
+  const out = el("div", { class: "val" }, formatShown(item, v), el("small", {}, " " + item.unit));
+  const input = el("input", { type: "range", min: item.min, max: item.max, step: item.step, value: v,
+    oninput: e => { values[item.key] = parseFloat(e.target.value); out.firstChild.textContent = formatShown(item, values[item.key]); fill(); setDirty(true); } });
+  const fill = () => input.style.setProperty("--p", ((values[item.key] - item.min) / (item.max - item.min) * 100) + "%");
+  fill();
+  return el("div", { class: "sl" }, input, out);
+}
+function formatShown(item, v) { if (item.type === "int") return String(v); const t = String(Math.round(v * 100) / 100); return t.includes(".") ? t : t + ".0"; }
+function chips(item) {
+  const list = values[item.key];
+  const box = el("div", { class: "chips" });
+  list.forEach((n, idx) => box.append(el("span", { class: "chip" }, n + "倍",
+    el("button", { title: "削除", onclick: () => { if (list.length > 2) setValue(item.key, list.filter((_, i) => i !== idx)); else toast("倍率は2つ以上必要です"); } }, "×"))));
+  if (list.length < item.maxItems) {
+    const add = el("input", { class: "addnum", type: "number", min: item.min, max: item.max, placeholder: "＋追加",
+      onkeydown: e => { if (e.key === "Enter") commit(); }, onblur: () => commit() });
+    function commit() {
+      const n = parseInt(add.value, 10);
+      if (!isFinite(n)) return;
+      if (n < item.min || n > item.max) { toast(`${item.min}〜${item.max}の数字を入れてください`); add.value = ""; return; }
+      setValue(item.key, list.concat([n]));
+    }
+    box.append(add);
+  }
+  return box;
+}
+function seg(item) {
+  const box = el("div", { class: "seg" });
+  for (const [v, text] of item.options)
+    box.append(el("button", { class: values[item.key] === v ? "on" : "", onclick: () => setValue(item.key, v) }, text));
+  return box;
+}
+function keycap(item) {
+  const v = values[item.key];
+  const b = el("button", { class: "keycap" }, v || "なし");
+  b.addEventListener("click", () => {
+    b.classList.add("listen"); b.textContent = "キーを押す…";
+    const onKey = e => {
+      e.preventDefault(); e.stopPropagation();
+      window.removeEventListener("keydown", onKey, true);
+      let name = null;
+      if (e.key === "Escape") name = values[item.key];
+      else if (e.key === "Backspace" || e.key === "Delete") name = "";
+      else if (/^F([1-9]|1\d|2[0-4])$/.test(e.key)) name = e.key;
+      else if (/^Key[A-Z]$/.test(e.code)) name = e.code.slice(3);
+      else if (/^Digit[0-9]$/.test(e.code)) name = e.code.slice(5);
+      if (name === null) { toast("F1〜F24、A〜Z、0〜9のキーを使えます"); name = values[item.key]; }
+      setValue(item.key, name);
+    };
+    window.addEventListener("keydown", onKey, true);
+  });
+  return b;
+}
+function pad(item) {
+  const sel = new Set((values[item.key] || "").split("+").filter(Boolean));
+  const box = el("div", { class: "pad" });
+  for (const btn of PAD_BUTTONS)
+    box.append(el("button", { class: sel.has(btn) ? "on" : "", onclick: () => {
+      sel.has(btn) ? sel.delete(btn) : sel.add(btn);
+      setValue(item.key, PAD_BUTTONS.filter(x => sel.has(x)).join("+"));
+    } }, btn));
+  return box;
+}
+
+function render() {
+  document.querySelector('[data-key="General.Enabled"]').checked = !!values["General.Enabled"];
+  grid.textContent = "";
+  for (const card of SCHEMA) {
+    const c = el("section", { class: "card" }, el("h2", {}, el("span", { class: "ic" }, card.icon), card.title));
+    for (const item of card.items) {
+      const disabled = (item.dependsOn && !values[item.dependsOn]) ||
+                       (item.key.startsWith("Targets.") && values["Speed.Multiplier"] <= 1);
+      let row;
+      if (item.type === "bool") row = el("div", { class: "row" }, label(item), toggle(item));
+      else if (item.type === "float" || item.type === "int") row = el("div", { class: "row col" }, el("div", { class: "head" }, label(item)), slider(item));
+      else if (item.type === "list") row = el("div", { class: "row col" }, el("div", { class: "head" }, label(item)), chips(item));
+      else if (item.type === "choice") row = el("div", { class: "row col" }, el("div", { class: "head" }, label(item)), seg(item));
+      else if (item.type === "key") row = el("div", { class: "row" }, label(item), keycap(item));
+      else if (item.type === "pad") row = el("div", { class: "row col" }, el("div", { class: "head" }, label(item),
+        el("span", { class: "muted" }, values[item.key] ? values[item.key].replace(/\+/g, " + ") : "なし")), pad(item));
+      if (item.sub) row.classList.add("sub");
+      if (disabled) row.classList.add("off");
+      row.dataset.tip = item.key;
+      c.append(row);
+    }
+    grid.append(c);
+  }
+}
+
+/* ---------------- tooltip ---------------- */
+const tip = document.getElementById("tip");
+let tipKey = null;
+document.addEventListener("mousemove", e => {
+  const host = e.target.closest("[data-tip]");
+  if (!host) { tip.classList.remove("show"); tipKey = null; return; }
+  const item = BY_KEY[host.dataset.tip];
+  if (tipKey !== item.key) {
+    tipKey = item.key;
+    tip.textContent = "";
+    tip.append(el("div", { class: "tt" }, item.name), el("div", { class: "tk" }, "[" + item.key.replace(".", "] ") + "  初期値: " + formatValue(item, item.def)),
+      el("div", { class: "td" }, item.desc), item.note ? el("div", { class: "tn" }, "⚠ " + item.note) : null);
+  }
+  const pad = 18, w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if (x + w > innerWidth - 8) x = e.clientX - w - pad;
+  if (y + h > innerHeight - 8) y = e.clientY - h - pad;
+  tip.style.left = Math.max(8, x) + "px"; tip.style.top = Math.max(8, y) + "px";
+  tip.classList.add("show");
+});
+document.addEventListener("mouseleave", () => tip.classList.remove("show"));
+
+/* ---------------- toast ---------------- */
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2400);
+}
+
+/* ---------------- file access ---------------- */
+const hasFS = "showOpenFilePicker" in window;
+const DB = {
+  open() { return new Promise((res, rej) => { const r = indexedDB.open("speedmod-settings", 1); r.onupgradeneeded = () => r.result.createObjectStore("h"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async put(v) { try { const db = await this.open(); db.transaction("h", "readwrite").objectStore("h").put(v, "ini"); } catch (e) {} },
+  async get() { try { const db = await this.open(); return await new Promise(res => { const q = db.transaction("h").objectStore("h").get("ini"); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (e) { return null; } },
+};
+
+async function openFile() {
+  if (dirty && !confirm("保存していない変更があります。破棄して開きますか？")) return;
+  if (hasFS) {
+    try {
+      const [h] = await showOpenFilePicker({ types: [{ description: "Speedmod 設定", accept: { "text/plain": [".ini"] } }] });
+      await useHandle(h);
+      DB.put(h);
+    } catch (e) { if (e.name !== "AbortError") toast("開けませんでした: " + e.message); }
+  } else document.getElementById("filein").click();
+}
+async function useHandle(h) {
+  const f = await h.getFile();
+  fileHandle = h; fileName = f.name;
+  loadFromText(await f.text());
+  document.getElementById("fname").textContent = f.name;
+  document.getElementById("reopen").classList.remove("show");
+  setDirty(false);
+  toast(f.name + " を読み込みました");
+}
+document.getElementById("filein").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  fileHandle = null; fileName = f.name;
+  loadFromText(await f.text());
+  document.getElementById("fname").textContent = f.name + "（保存はダウンロード）";
+  setDirty(false);
+  e.target.value = "";
+});
+async function save() {
+  const text = buildText();
+  if (fileHandle) {
+    try {
+      if ((await fileHandle.queryPermission({ mode: "readwrite" })) !== "granted" &&
+          (await fileHandle.requestPermission({ mode: "readwrite" })) !== "granted") { toast("書き込みが許可されませんでした"); return; }
+      const w = await fileHandle.createWritable();
+      await w.write(new TextEncoder().encode(text));
+      await w.close();
+      iniText = text; setDirty(false);
+      toast("保存しました。ゲームを再起動すると反映されます");
+      return;
+    } catch (e) { toast("保存できませんでした: " + e.message); return; }
+  }
+  if (hasFS) {
+    try {
+      const h = await showSaveFilePicker({ suggestedName: "ZeroMenuSpeed.ini", types: [{ description: "Speedmod 設定", accept: { "text/plain": [".ini"] } }] });
+      const w = await h.createWritable(); await w.write(new TextEncoder().encode(text)); await w.close();
+      fileHandle = h; fileName = h.name; iniText = text; DB.put(h);
+      document.getElementById("fname").textContent = h.name; setDirty(false);
+      toast("保存しました。ゲームフォルダに置いてください");
+      return;
+    } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "ZeroMenuSpeed.ini" });
+  document.body.append(a); a.click(); a.remove();
+  iniText = text; setDirty(false);
+  toast("ZeroMenuSpeed.ini をダウンロードしました。ゲームフォルダに上書きしてください");
+}
+function resetDefaults() {
+  for (const item of ALL) values[item.key] = clone(item.def);
+  setDirty(true); render(); toast("初期値に戻しました（保存するまでiniは変わりません）");
+}
+
+document.getElementById("btnOpen").onclick = openFile;
+document.getElementById("btnSave").onclick = save;
+document.getElementById("btnReset").onclick = resetDefaults;
+document.querySelector('[data-key="General.Enabled"]').addEventListener("change", e => setValue("General.Enabled", e.target.checked));
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
+
+/* drag & drop */
+const drop = document.getElementById("drop");
+let dragDepth = 0;
+addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; drop.classList.add("show"); });
+addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; drop.classList.remove("show"); } });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", async e => {
+  e.preventDefault(); dragDepth = 0; drop.classList.remove("show");
+  const it = e.dataTransfer.items && e.dataTransfer.items[0];
+  if (it && it.getAsFileSystemHandle) {
+    const h = await it.getAsFileSystemHandle();
+    if (h && h.kind === "file") { await useHandle(h); DB.put(h); return; }
+  }
+  const f = e.dataTransfer.files[0];
+  if (f) { fileHandle = null; fileName = f.name; loadFromText(await f.text()); document.getElementById("fname").textContent = f.name + "（保存はダウンロード）"; setDirty(false); }
+});
+
+/* start: defaults, and offer the last file */
+loadFromText("");
+setDirty(false);
+(async () => {
+  const h = await DB.get();
+  if (h && h.name) {
+    document.getElementById("lastName").textContent = h.name;
+    document.getElementById("reopen").classList.add("show");
+    document.getElementById("btnReopen").onclick = async () => {
+      try {
+        if ((await h.queryPermission({ mode: "readwrite" })) !== "granted" &&
+            (await h.requestPermission({ mode: "readwrite" })) !== "granted") return;
+        await useHandle(h);
+      } catch (e) { toast("開けませんでした。もう一度「iniを開く」から選んでください"); }
+    };
+  }
+})();
+
+window.__speedmod = { Ini, parseValue, formatValue, BY_KEY, values: () => values, buildText, loadFromText };
+</script>
+</body>
+</html>
