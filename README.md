@@ -7,9 +7,9 @@ The game's turbo mode does not affect menus; this mod does, without touching any
 
 [日本語の説明は下にあります](#日本語)
 
-![ZeroSpeedMod settings GUI](docs/settings-gui.png)
+![ZeroSpeedMod settings GUI](docs/settings-gui-en.png)
 
-*Settings GUI (`ZeroSpeedMod Settings.html`). Hover over an option to see what it changes.*
+*Settings GUI (`ZeroSpeedMod Settings.html`), in English or Japanese. Hover over an option to see what it changes.*
 
 - Only menu/window animations get faster (slide-ins, fades)
 - Field, battle actions, events, BGM and voices keep their normal speed

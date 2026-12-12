@@ -102,6 +102,7 @@
   .val small { color: var(--muted); font-weight: 400; }
 
   /* segmented */
+  .seg.lang button { padding: 6px 10px; font-size: 12px; }
   .seg { display: flex; align-self: flex-start; background: #12161b; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
   .seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 7px; color: var(--muted); }
   .seg button.on { background: var(--panel-2); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
@@ -154,40 +155,38 @@
 </head>
 <body>
 <header>
-  <div class="brand"><b>ZeroSpeedMod</b><span>英雄伝説 零の軌跡 · 設定</span></div>
-  <div class="file"><span class="dot" id="dot"></span><span class="name" id="fname">ini 未読み込み（初期値を表示中）</span></div>
+  <div class="brand"><b>ZeroSpeedMod</b><span data-i18n="subtitle"></span></div>
+  <div class="file"><span class="dot" id="dot"></span><span class="name" id="fname"></span></div>
   <div class="spacer"></div>
-  <button id="btnOpen" title="">iniを開く</button>
-  <button id="btnReset">初期値に戻す</button>
-  <button id="btnSave" class="primary">保存</button>
+  <div class="seg lang" id="lang"><button data-lang="ja">日本語</button><button data-lang="en">English</button></div>
+  <button id="btnOpen" data-i18n="open"></button>
+  <button id="btnReset" data-i18n="reset"></button>
+  <button id="btnSave" class="primary" data-i18n="save"></button>
 </header>
 
 <main>
   <div class="banner" id="reopen">
-    <span>前回の <b id="lastName"></b> をもう一度開けます。</span>
+    <span><span data-i18n="reopen1"></span><b id="lastName"></b><span data-i18n="reopen2"></span></span>
     <div class="spacer"></div>
-    <button id="btnReopen">開く</button>
+    <button id="btnReopen" data-i18n="reopenBtn"></button>
   </div>
 
   <div class="master" data-tip="General.Enabled">
     <div style="flex:1">
-      <div class="t">Mod を有効にする</div>
-      <div class="s">オフにすると、DLLを置いたままでもすべての機能が止まります</div>
+      <div class="t" data-i18n="masterT"></div>
+      <div class="s" data-i18n="masterS"></div>
     </div>
     <label class="tg"><input type="checkbox" data-key="General.Enabled"><span></span></label>
   </div>
 
   <div class="grid" id="grid"></div>
 
-  <footer>
-    設定はゲームの再起動後に反映されます。保存先はゲームフォルダの <b>ZeroSpeedMod.ini</b> です（旧名の ZeroMenuSpeed.ini も開けます）。<br>
-    コメントや、この画面にない行は、iniの中にそのまま残ります。
-  </footer>
+  <footer data-i18n-html="footer"></footer>
 </main>
 
 <div id="tip"></div>
 <div id="toast"></div>
-<div id="drop">ZeroSpeedMod.ini をここにドロップ</div>
+<div id="drop" data-i18n="drop"></div>
 <input type="file" id="filein" accept=".ini,text/plain" hidden>
 
 <script>
@@ -238,7 +237,7 @@ const SCHEMA = [
       desc: "押すたびにこの順で切り替わります（2〜64、最大8個）。リストにない倍率になっているときは、先頭の倍率に戻ります。",
       note: "倍率は最低2です。戦闘の処理に「倍率÷2」で割り算する箇所があり、1だとゲームが落ちるためです。" },
     { key: "TurboToggle.Apply", type: "choice", def: "field", dependsOn: "TurboToggle.Enabled",
-      options: [["field", "フィールド"], ["battle", "戦闘"], ["both", "両方"]],
+      options: [["field", "フィールド", "Field"], ["battle", "戦闘", "Battle"], ["both", "両方", "Both"]],
       name: "切り替える対象",
       desc: "切り替えるのがフィールドのターボ倍率か、戦闘のターボ倍率か、その両方かを選びます。対象にしないほうは、ゲームの設定画面で選んだ倍率のままです。" },
     { key: "TurboToggle.Key", type: "key", def: "F6", dependsOn: "TurboToggle.Enabled",
@@ -259,6 +258,75 @@ const SCHEMA = [
       desc: "Modの開発用の記録機能です。F5〜F7キーで、動いている処理の記録をとります。普段はオフにしてください（オンの間はCPUを少し余分に使います）。" },
   ]},
 ];
+
+
+/* ---------------- English text ---------------- */
+const EN = {
+  cards: ["Menus", "Minigame & notebook", "Turbo (high speed mode)", "Turbo factor switching", "Fixes & other"],
+  "General.Enabled": ["Enable the mod", "When off, every feature of the mod stops (menu, minigame and notebook speed-ups, turbo features, fixes) even with the DLL in place. Only the crash log keeps working."],
+  "Speed.Multiplier": ["Menu speed", "Speed of the open/close animations of menus and windows (slides and fades). 1.0 is the original speed. Field and battle speed, BGM and voices are not affected."],
+  "Targets.WindowFade": ["Window fades", "The fade in/out shared by most menu screens, including menus during battle. Turn this off to keep battle menus at their original speed."],
+  "Targets.CampTop": ["Camp menu slide-in", "The animation where the camp menu entries slide in one after another when you open it."],
+  "Targets.CampMenu": ["Camp menu entries", "The fade-in of the entries inside the camp menu."],
+  "Targets.CampSubAnim": ["Camp menu sub-animation", "The smooth sliding helper animation inside the camp menu."],
+  "Targets.SystemMenu": ["System / notebook / shop top", "Animations of the system menu, the notebook and the shop top screens."],
+  "Targets.ExtraMenu": ["Extra / record menus", "Animations of the extra menu and the record menu."],
+  "MiniGame.PokerSpeed": ["Poker speed", "Speed of the whole casino poker game (dealing, exchanging cards, showing results). 1.0 is the original speed.",
+    "Other casino minigames that run on the same loop get faster too."],
+  "MiniGame.NotebookSpeed": ["Notebook speed", "Speed of page flips, opening/closing and tab (category) switching in the notebook. 1.0 is the original speed.",
+    "Menu speed also applies to the notebook's window fades, so pages switch almost instantly."],
+  "Turbo.MaxFactor": ["Highest factor in the game settings", "The highest turbo factor the game's settings screen lets you pick. The original game allows up to 6×. Pick the factor itself in the game (Settings → Game → Turbo). 6 restores the original range.",
+    "Higher factors run more updates per frame, so a slower PC may stutter."],
+  "Display.HideTurboOverlay": ["Hide the turbo indicator", "Hides the high speed mode icon and text shown in the top right during turbo. Turbo itself is not affected."],
+  "TurboToggle.Enabled": ["Use factor switching", "Each press of a key or controller button moves the turbo factor to the next one in the list below. No sound or on-screen indicator. Turbo itself is still used with the game's turbo key/button."],
+  "TurboToggle.Factors": ["Factors to switch between", "Each press moves to the next factor in this order (2–64, up to 8). If the current factor is not in the list, it goes to the first one.",
+    "The minimum is 2: battle code divides by factor/2, so 1 would crash the game."],
+  "TurboToggle.Apply": ["What to switch", "Whether switching changes the field turbo factor, the battle turbo factor, or both. The other one keeps the factor chosen in the game's settings."],
+  "TurboToggle.Key": ["Keyboard key", "The key used for switching. Click, then press the key you want (F1–F24, A–Z, 0–9). Backspace turns it off. It only works while the game window is in front.",
+    "While the profiler (Profile) is on, F5–F7 are also used for recording."],
+  "TurboToggle.PadButtons": ["Controller button", "The button used for switching. Pick several to make a combination. While held, these buttons are hidden from the game. Pick none to turn it off."],
+  "Fix.ShopNameWindow": ["Shop crash fix", "Fixes the game crashing when leaving some shops (exchange shop, orbment modification shop, ...). It patches a missing check in the original game that faster fades make easier to hit.",
+    "Keeping this on is recommended."],
+  "Debug.CrashLog": ["Crash log", "If the game crashes, writes where it crashed to ZeroSpeedMod_crash.log. Otherwise it has no effect on the game."],
+  "Debug.Profile": ["Profiler", "Recording tool used while developing the mod. F5–F7 record which code is running. Keep it off normally (it uses a little extra CPU while on)."],
+};
+
+const UI = {
+  ja: {
+    subtitle: "英雄伝説 零の軌跡 · 設定", open: "iniを開く", reset: "初期値に戻す", save: "保存",
+    reopen1: "前回の ", reopen2: " をもう一度開けます。", reopenBtn: "開く",
+    masterT: "Mod を有効にする", masterS: "オフにすると、DLLを置いたままでもすべての機能が止まります",
+    footer: "設定はゲームの再起動後に反映されます。保存先はゲームフォルダの <b>ZeroSpeedMod.ini</b> です（旧名の ZeroMenuSpeed.ini も開けます）。<br>コメントや、この画面にない行は、iniの中にそのまま残ります。",
+    drop: "ZeroSpeedMod.ini をここにドロップ", noFile: "ini 未読み込み（初期値を表示中）", dlSuffix: "（保存はダウンロード）",
+    unit: "倍", none: "なし", pressKey: "キーを押す…", add: "＋追加", remove: "削除", def: "初期値",
+    needTwo: "倍率は2つ以上必要です", range: (a, b) => `${a}〜${b}の数字を入れてください`, keysAllowed: "F1〜F24、A〜Z、0〜9のキーを使えます",
+    discard: "保存していない変更があります。破棄して開きますか？", openFail: "開けませんでした: ", loaded: n => n + " を読み込みました",
+    denied: "書き込みが許可されませんでした", saved: "保存しました。ゲームを再起動すると反映されます", saveFail: "保存できませんでした: ",
+    savedNew: "保存しました。ゲームフォルダに置いてください", downloaded: "ZeroSpeedMod.ini をダウンロードしました。ゲームフォルダに上書きしてください",
+    resetDone: "初期値に戻しました（保存するまでiniは変わりません）", reopenFail: "開けませんでした。もう一度「iniを開く」から選んでください",
+    fileDesc: "ZeroSpeedMod 設定", title: "ZeroSpeedMod 設定",
+  },
+  en: {
+    subtitle: "Trails from Zero · Settings", open: "Open ini", reset: "Reset to defaults", save: "Save",
+    reopen1: "Open ", reopen2: " again.", reopenBtn: "Open",
+    masterT: "Enable the mod", masterS: "When off, every feature stops even with the DLL in place",
+    footer: "Settings take effect after restarting the game. They are saved to <b>ZeroSpeedMod.ini</b> in the game folder (the old ZeroMenuSpeed.ini can be opened too).<br>Comments and lines not shown here are kept in the ini as they are.",
+    drop: "Drop ZeroSpeedMod.ini here", noFile: "No ini loaded (showing defaults)", dlSuffix: " (saving downloads a file)",
+    unit: "×", none: "None", pressKey: "Press a key…", add: "+ Add", remove: "Remove", def: "Default",
+    needTwo: "At least two factors are needed", range: (a, b) => `Enter a number from ${a} to ${b}`, keysAllowed: "You can use F1–F24, A–Z and 0–9",
+    discard: "You have unsaved changes. Discard them and open another file?", openFail: "Could not open: ", loaded: n => "Loaded " + n,
+    denied: "Write permission was not granted", saved: "Saved. Restart the game to apply", saveFail: "Could not save: ",
+    savedNew: "Saved. Put it in the game folder", downloaded: "Downloaded ZeroSpeedMod.ini. Replace the one in the game folder with it",
+    resetDone: "Reset to defaults (the ini changes when you save)", reopenFail: "Could not open it. Choose it again with Open ini",
+    fileDesc: "ZeroSpeedMod settings", title: "ZeroSpeedMod settings",
+  },
+};
+let LANG = "ja";
+try { LANG = localStorage.getItem("zsmLang") || ((navigator.language || "").toLowerCase().startsWith("ja") ? "ja" : "en"); } catch (e) {}
+const T = k => UI[LANG][k];
+const NAME = it => LANG === "en" && EN[it.key] ? EN[it.key][0] : it.name;
+const DESC = it => LANG === "en" && EN[it.key] ? EN[it.key][1] : it.desc;
+const NOTE = it => LANG === "en" ? (EN[it.key] && EN[it.key][2]) : it.note;
 
 const PAD_BUTTONS = ["A","B","X","Y","LB","RB","BACK","START","L3","R3","UP","DOWN","LEFT","RIGHT"];
 
@@ -357,6 +425,7 @@ let fileHandle = null;
 let fileName = null;
 let values = {};
 let dirty = false;
+let tipKey = null;
 
 function loadFromText(text) {
   iniText = text;
@@ -394,7 +463,7 @@ function el(tag, attrs = {}, ...kids) {
   return e;
 }
 function label(item) {
-  return el("div", { class: "lbl" }, el("div", { class: "n" }, item.name), el("div", { class: "k" }, item.key.replace(".", " · ")));
+  return el("div", { class: "lbl" }, el("div", { class: "n" }, NAME(item)), el("div", { class: "k" }, item.key.replace(".", " · ")));
 }
 function toggle(item) {
   const input = el("input", { type: "checkbox", onchange: e => setValue(item.key, e.target.checked) });
@@ -403,7 +472,7 @@ function toggle(item) {
 }
 function slider(item) {
   const v = values[item.key];
-  const out = el("div", { class: "val" }, formatShown(item, v), el("small", {}, " " + item.unit));
+  const out = el("div", { class: "val" }, formatShown(item, v), el("small", {}, " " + T("unit")));
   const input = el("input", { type: "range", min: item.min, max: item.max, step: item.step, value: v,
     oninput: e => { values[item.key] = parseFloat(e.target.value); out.firstChild.textContent = formatShown(item, values[item.key]); fill(); setDirty(true); } });
   const fill = () => input.style.setProperty("--p", ((values[item.key] - item.min) / (item.max - item.min) * 100) + "%");
@@ -414,15 +483,15 @@ function formatShown(item, v) { if (item.type === "int") return String(v); const
 function chips(item) {
   const list = values[item.key];
   const box = el("div", { class: "chips" });
-  list.forEach((n, idx) => box.append(el("span", { class: "chip" }, n + "倍",
-    el("button", { title: "削除", onclick: () => { if (list.length > 2) setValue(item.key, list.filter((_, i) => i !== idx)); else toast("倍率は2つ以上必要です"); } }, "×"))));
+  list.forEach((n, idx) => box.append(el("span", { class: "chip" }, n + (LANG === "en" ? "×" : "倍"),
+    el("button", { title: T("remove"), onclick: () => { if (list.length > 2) setValue(item.key, list.filter((_, i) => i !== idx)); else toast(T("needTwo")); } }, "×"))));
   if (list.length < item.maxItems) {
-    const add = el("input", { class: "addnum", type: "number", min: item.min, max: item.max, placeholder: "＋追加",
+    const add = el("input", { class: "addnum", type: "number", min: item.min, max: item.max, placeholder: T("add"),
       onkeydown: e => { if (e.key === "Enter") commit(); }, onblur: () => commit() });
     function commit() {
       const n = parseInt(add.value, 10);
       if (!isFinite(n)) return;
-      if (n < item.min || n > item.max) { toast(`${item.min}〜${item.max}の数字を入れてください`); add.value = ""; return; }
+      if (n < item.min || n > item.max) { toast(T("range")(item.min, item.max)); add.value = ""; return; }
       setValue(item.key, list.concat([n]));
     }
     box.append(add);
@@ -431,15 +500,15 @@ function chips(item) {
 }
 function seg(item) {
   const box = el("div", { class: "seg" });
-  for (const [v, text] of item.options)
-    box.append(el("button", { class: values[item.key] === v ? "on" : "", onclick: () => setValue(item.key, v) }, text));
+  for (const [v, ja, en] of item.options)
+    box.append(el("button", { class: values[item.key] === v ? "on" : "", onclick: () => setValue(item.key, v) }, LANG === "en" ? en : ja));
   return box;
 }
 function keycap(item) {
   const v = values[item.key];
-  const b = el("button", { class: "keycap" }, v || "なし");
+  const b = el("button", { class: "keycap" }, v || T("none"));
   b.addEventListener("click", () => {
-    b.classList.add("listen"); b.textContent = "キーを押す…";
+    b.classList.add("listen"); b.textContent = T("pressKey");
     const onKey = e => {
       e.preventDefault(); e.stopPropagation();
       window.removeEventListener("keydown", onKey, true);
@@ -449,7 +518,7 @@ function keycap(item) {
       else if (/^F([1-9]|1\d|2[0-4])$/.test(e.key)) name = e.key;
       else if (/^Key[A-Z]$/.test(e.code)) name = e.code.slice(3);
       else if (/^Digit[0-9]$/.test(e.code)) name = e.code.slice(5);
-      if (name === null) { toast("F1〜F24、A〜Z、0〜9のキーを使えます"); name = values[item.key]; }
+      if (name === null) { toast(T("keysAllowed")); name = values[item.key]; }
       setValue(item.key, name);
     };
     window.addEventListener("keydown", onKey, true);
@@ -470,8 +539,9 @@ function pad(item) {
 function render() {
   document.querySelector('[data-key="General.Enabled"]').checked = !!values["General.Enabled"];
   grid.textContent = "";
-  for (const card of SCHEMA) {
-    const c = el("section", { class: "card" }, el("h2", {}, el("span", { class: "ic" }, card.icon), card.title));
+  applyStatic();
+  SCHEMA.forEach((card, ci) => {
+    const c = el("section", { class: "card" }, el("h2", {}, el("span", { class: "ic" }, card.icon), LANG === "en" ? EN.cards[ci] : card.title));
     for (const item of card.items) {
       const disabled = (item.dependsOn && !values[item.dependsOn]) ||
                        (item.key.startsWith("Targets.") && values["Speed.Multiplier"] <= 1);
@@ -482,19 +552,29 @@ function render() {
       else if (item.type === "choice") row = el("div", { class: "row col" }, el("div", { class: "head" }, label(item)), seg(item));
       else if (item.type === "key") row = el("div", { class: "row" }, label(item), keycap(item));
       else if (item.type === "pad") row = el("div", { class: "row col" }, el("div", { class: "head" }, label(item),
-        el("span", { class: "muted" }, values[item.key] ? values[item.key].replace(/\+/g, " + ") : "なし")), pad(item));
+        el("span", { class: "muted" }, values[item.key] ? values[item.key].replace(/\+/g, " + ") : T("none"))), pad(item));
       if (item.sub) row.classList.add("sub");
       if (disabled) row.classList.add("off");
       row.dataset.tip = item.key;
       c.append(row);
     }
     grid.append(c);
-  }
+  });
+}
+function applyStatic() {
+  document.documentElement.lang = LANG;
+  document.title = T("title");
+  document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = T(e.dataset.i18n));
+  document.querySelectorAll("[data-i18n-html]").forEach(e => e.innerHTML = T(e.dataset.i18nHtml));
+  document.querySelectorAll("#lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === LANG));
+  const fn = document.getElementById("fname");
+  if (!fileName) fn.textContent = T("noFile");
+  else fn.textContent = fileName + (fileHandle ? "" : T("dlSuffix"));
+  tipKey = null;
 }
 
 /* ---------------- tooltip ---------------- */
 const tip = document.getElementById("tip");
-let tipKey = null;
 document.addEventListener("mousemove", e => {
   const host = e.target.closest("[data-tip]");
   if (!host) { tip.classList.remove("show"); tipKey = null; return; }
@@ -502,8 +582,9 @@ document.addEventListener("mousemove", e => {
   if (tipKey !== item.key) {
     tipKey = item.key;
     tip.textContent = "";
-    tip.append(el("div", { class: "tt" }, item.name), el("div", { class: "tk" }, "[" + item.key.replace(".", "] ") + "  初期値: " + formatValue(item, item.def)),
-      el("div", { class: "td" }, item.desc), item.note ? el("div", { class: "tn" }, "⚠ " + item.note) : null);
+    const note = NOTE(item);
+    tip.append(el("div", { class: "tt" }, NAME(item)), el("div", { class: "tk" }, "[" + item.key.replace(".", "] ") + "  " + T("def") + ": " + formatValue(item, item.def)),
+      el("div", { class: "td" }, DESC(item)), note ? el("div", { class: "tn" }, "⚠ " + note) : null);
   }
   const pad = 18, w = tip.offsetWidth, h = tip.offsetHeight;
   let x = e.clientX + pad, y = e.clientY + pad;
@@ -531,13 +612,13 @@ const DB = {
 };
 
 async function openFile() {
-  if (dirty && !confirm("保存していない変更があります。破棄して開きますか？")) return;
+  if (dirty && !confirm(T("discard"))) return;
   if (hasFS) {
     try {
-      const [h] = await showOpenFilePicker({ types: [{ description: "ZeroSpeedMod 設定", accept: { "text/plain": [".ini"] } }] });
+      const [h] = await showOpenFilePicker({ types: [{ description: T("fileDesc"), accept: { "text/plain": [".ini"] } }] });
       await useHandle(h);
       DB.put(h);
-    } catch (e) { if (e.name !== "AbortError") toast("開けませんでした: " + e.message); }
+    } catch (e) { if (e.name !== "AbortError") toast(T("openFail") + e.message); }
   } else document.getElementById("filein").click();
 }
 async function useHandle(h) {
@@ -547,13 +628,13 @@ async function useHandle(h) {
   document.getElementById("fname").textContent = f.name;
   document.getElementById("reopen").classList.remove("show");
   setDirty(false);
-  toast(f.name + " を読み込みました");
+  toast(T("loaded")(f.name));
 }
 document.getElementById("filein").addEventListener("change", async e => {
   const f = e.target.files[0]; if (!f) return;
   fileHandle = null; fileName = f.name;
   loadFromText(await f.text());
-  document.getElementById("fname").textContent = f.name + "（保存はダウンロード）";
+  document.getElementById("fname").textContent = f.name + T("dlSuffix");
   setDirty(false);
   e.target.value = "";
 });
@@ -562,35 +643,40 @@ async function save() {
   if (fileHandle) {
     try {
       if ((await fileHandle.queryPermission({ mode: "readwrite" })) !== "granted" &&
-          (await fileHandle.requestPermission({ mode: "readwrite" })) !== "granted") { toast("書き込みが許可されませんでした"); return; }
+          (await fileHandle.requestPermission({ mode: "readwrite" })) !== "granted") { toast(T("denied")); return; }
       const w = await fileHandle.createWritable();
       await w.write(new TextEncoder().encode(text));
       await w.close();
       iniText = text; setDirty(false);
-      toast("保存しました。ゲームを再起動すると反映されます");
+      toast(T("saved"));
       return;
-    } catch (e) { toast("保存できませんでした: " + e.message); return; }
+    } catch (e) { toast(T("saveFail") + e.message); return; }
   }
   if (hasFS) {
     try {
-      const h = await showSaveFilePicker({ suggestedName: "ZeroSpeedMod.ini", types: [{ description: "ZeroSpeedMod 設定", accept: { "text/plain": [".ini"] } }] });
+      const h = await showSaveFilePicker({ suggestedName: "ZeroSpeedMod.ini", types: [{ description: T("fileDesc"), accept: { "text/plain": [".ini"] } }] });
       const w = await h.createWritable(); await w.write(new TextEncoder().encode(text)); await w.close();
       fileHandle = h; fileName = h.name; iniText = text; DB.put(h);
       document.getElementById("fname").textContent = h.name; setDirty(false);
-      toast("保存しました。ゲームフォルダに置いてください");
+      toast(T("savedNew"));
       return;
     } catch (e) { if (e.name === "AbortError") return; }
   }
   const a = el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "ZeroSpeedMod.ini" });
   document.body.append(a); a.click(); a.remove();
   iniText = text; setDirty(false);
-  toast("ZeroSpeedMod.ini をダウンロードしました。ゲームフォルダに上書きしてください");
+  toast(T("downloaded"));
 }
 function resetDefaults() {
   for (const item of ALL) values[item.key] = clone(item.def);
-  setDirty(true); render(); toast("初期値に戻しました（保存するまでiniは変わりません）");
+  setDirty(true); render(); toast(T("resetDone"));
 }
 
+document.querySelectorAll("#lang button").forEach(b => b.onclick = () => {
+  LANG = b.dataset.lang;
+  try { localStorage.setItem("zsmLang", LANG); } catch (e) {}
+  render();
+});
 document.getElementById("btnOpen").onclick = openFile;
 document.getElementById("btnSave").onclick = save;
 document.getElementById("btnReset").onclick = resetDefaults;
@@ -612,7 +698,7 @@ addEventListener("drop", async e => {
     if (h && h.kind === "file") { await useHandle(h); DB.put(h); return; }
   }
   const f = e.dataTransfer.files[0];
-  if (f) { fileHandle = null; fileName = f.name; loadFromText(await f.text()); document.getElementById("fname").textContent = f.name + "（保存はダウンロード）"; setDirty(false); }
+  if (f) { fileHandle = null; fileName = f.name; loadFromText(await f.text()); document.getElementById("fname").textContent = f.name + T("dlSuffix"); setDirty(false); }
 });
 
 /* start: defaults, and offer the last file */
@@ -628,7 +714,7 @@ setDirty(false);
         if ((await h.queryPermission({ mode: "readwrite" })) !== "granted" &&
             (await h.requestPermission({ mode: "readwrite" })) !== "granted") return;
         await useHandle(h);
-      } catch (e) { toast("開けませんでした。もう一度「iniを開く」から選んでください"); }
+      } catch (e) { toast(T("reopenFail")); }
     };
   }
 })();
