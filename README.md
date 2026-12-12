@@ -11,6 +11,8 @@ The game's turbo mode does not affect menus; this mod does, without touching any
 - Field, battle actions, events, BGM and voices keep their normal speed
 - The game executable is not modified; the change is applied in memory at startup
 - Speeds up the casino poker minigame (default 3×) and the notebook: page flips, open/close, tab switching (default 2.5×)
+- Hides the high speed mode (turbo) indicator in the top right
+- Settings GUI: `Speedmod Settings.html` edits the ini in your browser, with a description for every option
 - Switch the turbo factor while playing with **F6** or the controller's **L3** (default 2× ⇄ 4×), with no sound or on-screen indicator
 - Raises the turbo factor limit (field and battle) from 6× to 16× by default; pick the factor in the game's own settings
 - Speed and individual targets are configurable via an `.ini` file
@@ -19,11 +21,11 @@ The game's turbo mode does not affect menus; this mod does, without touching any
 
 1. Download `ZeroMenuSpeed.zip` from [Releases](../../releases).
 2. In Steam, right-click the game → **Manage** → **Browse local files**.
-3. Copy `xinput9_1_0.dll` and `ZeroMenuSpeed.ini` into that folder (next to the game's `.exe`).
+3. Copy `xinput9_1_0.dll`, `ZeroMenuSpeed.ini` and (optionally) `Speedmod Settings.html` into that folder (next to the game's `.exe`).
 4. Start the game.
 
 A `ZeroMenuSpeed.log` file is written next to the DLL. If its last line reads
-`done: 6 menu site(s), 2 turbo setting(s), 2 minigame loop(s), 9 fix(es) patched`, the mod is active.
+`done: 6 menu site(s), 2 turbo setting(s), 2 minigame loop(s), 10 fix(es) patched`, the mod is active.
 
 Then open the game's **Settings → Game → Turbo** and raise the field / battle turbo factor.
 
@@ -31,7 +33,11 @@ To uninstall, delete `xinput9_1_0.dll` and `ZeroMenuSpeed.ini`.
 
 ## Configuration
 
-`ZeroMenuSpeed.ini`:
+Open `Speedmod Settings.html` in Edge or Chrome, click **iniを開く** (open) and pick
+`ZeroMenuSpeed.ini`. Change the options and click **保存** (save): the file is updated in
+place, keeping its comments. Hover over an option to see what it does. In browsers without the
+File System Access API (Firefox), saving downloads the ini instead. You can also edit
+`ZeroMenuSpeed.ini` by hand:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -47,9 +53,10 @@ To uninstall, delete `xinput9_1_0.dll` and `ZeroMenuSpeed.ini`.
 | `[MiniGame] NotebookSpeed` | `2.5` | Notebook loop (page flip, open/close, tabs). `1.0` = original speed. Max 10 |
 | `[TurboToggle] Enabled` | `1` | Turbo factor switching with a key / controller button |
 | `[TurboToggle] Factors` | `2,4` | Factors to cycle through (2–64, up to 8) |
-| `[TurboToggle] Apply` | `both` | `field`, `battle` or `both` |
+| `[TurboToggle] Apply` | `field` | `field`, `battle` or `both` |
 | `[TurboToggle] Key` | `F6` | Keyboard key (F1–F24, A–Z, 0–9 or `0x..`), only while the game window is in front. Empty = off |
 | `[TurboToggle] PadButtons` | `L3` | Controller button(s), e.g. `L3` or `BACK+RB`. Hidden from the game while held. Empty = off |
+| `[Display] HideTurboOverlay` | `1` | Hides the high speed mode indicator in the top right |
 | `[Fix] ShopNameWindow` | `1` | Fixes a crash when leaving some shops (see below). Keep it on |
 | `[Debug] CrashLog` | `1` | Writes `ZeroMenuSpeed_crash.log` if the game crashes; no effect otherwise |
 | `[Debug] Profile` | `0` | `1` enables the sampling profiler (see below) |
@@ -126,6 +133,12 @@ thread, only while the game window is in front) or the controller button (seen i
 controller buttons are removed from the state passed to the game while they are held.
 Factors are clamped to 2–64, because battle code divides by `factor / 2`.
 
+### Turbo indicator
+
+The indicator's draw routine (`0x14025EF2F`) skips drawing while its fade level is `<= 0`.
+That branch is made unconditional, so the indicator is never drawn; the skipped block only
+prepares arguments for the two draw calls.
+
 ### Shop crash fix
 
 `CShopNameWindow` (draw routine `0x1402CC300`) reads the opacity (`+0x13C`) of a neighbouring
@@ -181,6 +194,8 @@ NIS America or PH3 Games. Use at your own risk. No game files are distributed he
 - フィールド、戦闘の行動、イベント、BGM、ボイスの速さは変わりません
 - カジノのポーカー（初期値 3倍）と手帳（ページめくり・開閉・タブ切り替え、初期値 2.5倍）を速くします
 - ターボ（ハイスピードモード）倍率の上限を、6倍から16倍（初期値）に引き上げます。倍率はゲームの設定画面で選びます
+- 画面右上のハイスピードモード（ターボ）の表示を消します
+- 設定画面（`Speedmod Settings.html`）で、すべての項目をブラウザから変更できます
 - **F6** キーかコントローラーの **L3** で、プレイ中にターボ倍率を切り替えられます（初期値 2倍 ⇄ 4倍、音や表示はなし）
 - ゲームのexeは書き換えません（起動時にメモリ上で変更します）
 - 速さや対象の項目は、iniファイルで変更できます
@@ -193,12 +208,15 @@ NIS America or PH3 Games. Use at your own risk. No game files are distributed he
 4. ゲームを起動します。
 
 同じフォルダにできる `ZeroMenuSpeed.log` の最後の行が
-`done: 6 menu site(s), 2 turbo setting(s), 2 minigame loop(s), 9 fix(es) patched` なら、Modは有効になっています。
+`done: 6 menu site(s), 2 turbo setting(s), 2 minigame loop(s), 10 fix(es) patched` なら、Modは有効になっています。
 そのあと、ゲームの設定画面（ゲーム → ターボ）で、フィールドと戦闘のターボ倍率を上げてください。
 
 外すときは、追加した2つのファイルを削除してください。
 
 ### 設定
+
+`Speedmod Settings.html` をゲームフォルダに置いてEdgeかChromeで開き、「iniを開く」で `ZeroMenuSpeed.ini` を選ぶと、画面から設定を変えて保存できます。
+項目にマウスを乗せると、何が変わるかの説明が出ます。iniを直接編集することもできます。
 
 `ZeroMenuSpeed.ini` の `Multiplier` で倍率を変えられます（初期値 2.5、1.0 で元の速さ）。
 `[Targets]` の各項目を `0` にすると、その部分は元の速さのままになります。
