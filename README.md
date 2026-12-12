@@ -7,6 +7,10 @@ The game's turbo mode does not affect menus; this mod does, without touching any
 
 [日本語の説明は下にあります](#日本語)
 
+![ZeroSpeedMod settings GUI](docs/settings-gui.png)
+
+*Settings GUI (`ZeroSpeedMod Settings.html`). Hover over an option to see what it changes.*
+
 - Only menu/window animations get faster (slide-ins, fades)
 - Field, battle actions, events, BGM and voices keep their normal speed
 - The game executable is not modified; the change is applied in memory at startup
@@ -220,6 +224,8 @@ NIS America or PH3 Games. Use at your own risk. No game files are distributed he
 外すときは、追加した2つのファイルを削除してください。
 
 ### 設定
+
+![ZeroSpeedMod 設定画面](docs/settings-gui.png)
 
 `ZeroSpeedMod Settings.html` をゲームフォルダに置いてEdgeかChromeで開き、「iniを開く」で `ZeroSpeedMod.ini` を選ぶと、画面から設定を変えて保存できます。
 項目にマウスを乗せると、何が変わるかの説明が出ます。iniを直接編集することもできます。
