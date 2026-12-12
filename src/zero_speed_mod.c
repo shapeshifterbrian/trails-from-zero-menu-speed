@@ -1,5 +1,5 @@
 /*
- * ZeroMenuSpeed - menu animation speed-up and extended turbo range for "The Legend of Heroes: Trails from Zero" (Steam, x64)
+ * ZeroSpeedMod - menu animation speed-up and extended turbo range for "The Legend of Heroes: Trails from Zero" (Steam, x64)
  *
  * Loaded as a proxy xinput9_1_0.dll placed next to the game executable.
  * Forwards XInputGetState / XInputSetState to the real system DLL, and on load
@@ -56,6 +56,7 @@ DLLIMPORT BOOL    WINAPI DisableThreadLibraryCalls(HMODULE);
 DLLIMPORT HANDLE  WINAPI CreateFileA(const char *, DWORD, DWORD, void *, DWORD, DWORD, HANDLE);
 DLLIMPORT BOOL    WINAPI WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
 DLLIMPORT BOOL    WINAPI CloseHandle(HANDLE);
+DLLIMPORT DWORD   WINAPI GetFileAttributesA(const char *);
 DLLIMPORT HANDLE  WINAPI CreateThread(void *, SIZE_T, DWORD (WINAPI *)(void *), void *, DWORD, DWORD *);
 DLLIMPORT void    WINAPI Sleep(DWORD);
 DLLIMPORT DWORD   WINAPI GetCurrentProcessId(void);
@@ -101,8 +102,15 @@ static void init_paths(HMODULE self) {
     GetModuleFileNameA(self, g_dir, 520);
     for (i = 0; g_dir[i]; i++) if (g_dir[i] == '\\' || g_dir[i] == '/') last = i;
     g_dir[last + 1] = 0;
+    /* ZeroSpeedMod.ini; fall back to the pre-rename ZeroMenuSpeed.ini if only that exists */
     str_cpy(g_ini, g_dir);
-    str_cat(g_ini, "ZeroMenuSpeed.ini");
+    str_cat(g_ini, "ZeroSpeedMod.ini");
+    if (GetFileAttributesA(g_ini) == (DWORD)0xFFFFFFFF) {
+        char old[640];
+        str_cpy(old, g_dir);
+        str_cat(old, "ZeroMenuSpeed.ini");
+        if (GetFileAttributesA(old) != (DWORD)0xFFFFFFFF) str_cpy(g_ini, old);
+    }
 }
 
 static int ini_int(const char *sec, const char *key, int def) {
@@ -451,7 +459,7 @@ static void apply_patches(void) {
     u8 *base = (u8 *)GetModuleHandleA(0);
     u32 menu, turbo, loops, fixes;
 
-    log_s("ZeroMenuSpeed v1.3.1\r\nini: "); log_s(g_ini);
+    log_s("ZeroSpeedMod v1.3.2\r\nini: "); log_s(g_ini);
     log_s("\r\nimage base: "); log_hex((u64)base); log_s("\r\n");
 
     if (!ini_int("General", "Enabled", 1)) { log_s("disabled in ini, nothing patched\r\n"); return; }
@@ -671,14 +679,14 @@ BOOL WINAPI DllMain(HMODULE self, DWORD reason, void *reserved) {
         DisableThreadLibraryCalls(self);
         init_paths(self);
         str_cpy(logpath, g_dir);
-        str_cat(logpath, "ZeroMenuSpeed.log");
+        str_cat(logpath, "ZeroSpeedMod.log");
         g_log = CreateFileA(logpath, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
         apply_patches();
         if (ini_int("General", "Enabled", 1)) setup_turbo_toggle((u8 *)GetModuleHandleA(0));
         if (ini_int("Debug", "CrashLog", 1)) {
             extern void zms_crashlog_start(const char *dir);
             zms_crashlog_start(g_dir);
-            log_s("crash log: on (ZeroMenuSpeed_crash.log)\r\n");
+            log_s("crash log: on (ZeroSpeedMod_crash.log)\r\n");
         }
         if (ini_int("Debug", "Profile", 0)) {
             extern void zms_profiler_start(const char *dir);

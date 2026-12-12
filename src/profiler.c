@@ -4,7 +4,7 @@
  * A background thread suspends the game's main thread about every millisecond,
  * reads RIP/RSP, and records RIP plus every return address found on the stack
  * (values inside the exe's code that follow a CALL instruction). F5/F6/F7 start and
- * stop labelled recordings, written to ZeroMenuSpeed_profile.log.
+ * stop labelled recordings, written to ZeroSpeedMod_profile.log.
  *
  * While the main thread is suspended the sampler only reads memory and does
  * arithmetic: no heap, no file I/O, no locks, so it cannot deadlock the game.
@@ -240,7 +240,7 @@ void zms_profiler_start(const char *dir) {
     if (!g_ret || !g_rip || !g_ctx || !g_out) return;
 
     p = g_path; s = dir; while (*s) *p++ = *s++;
-    s = "ZeroMenuSpeed_profile.log"; while ((*p++ = *s++));
+    s = "ZeroSpeedMod_profile.log"; while ((*p++ = *s++));
 
     CreateThread(0, 0, sampler, 0, 0, 0);
 }

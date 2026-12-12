@@ -2,7 +2,7 @@
 #define ZMS_TEST 1
 #define memset zms_memset
 #define memcpy zms_memcpy
-#include "../src/zero_menu_speed.c"
+#include "../src/zero_speed_mod.c"
 #undef memset
 #undef memcpy
 
@@ -46,6 +46,12 @@ BOOL CloseHandle(HANDLE h) { (void)h; return 1; }
 HANDLE CreateThread(void *a, SIZE_T b, DWORD (*c)(void *), void *d, DWORD e, DWORD *f) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return (HANDLE)1; }
 void Sleep(DWORD a) { (void)a; }
 DWORD GetCurrentProcessId(void) { return 42; }
+static int g_have_new = 1, g_have_old = 0;
+DWORD GetFileAttributesA(const char *p) {
+    if (strstr(p, "ZeroSpeedMod.ini")) return g_have_new ? 0x20 : 0xFFFFFFFF;
+    if (strstr(p, "ZeroMenuSpeed.ini")) return g_have_old ? 0x20 : 0xFFFFFFFF;
+    return 0xFFFFFFFF;
+}
 short GetAsyncKeyState(int k) { (void)k; return 0; }
 void *GetForegroundWindow(void) { return (void *)1; }
 DWORD GetWindowThreadProcessId(void *w, DWORD *pid) { (void)w; *pid = 42; return 1; }
@@ -172,6 +178,17 @@ int main(int argc, char **argv) {
         __asm__ volatile("mov %2,%%rcx\n\tcall *%1\n\tmovss %%xmm0,%0" : "=m"(a) : "r"(stub), "r"(win) : "rcx","xmm0","memory","cc");
         printf("shop fix: real window -> alpha %.1f\n", a);
         if (a != 128.0f) fail = 1;
+    }
+    /* --- ini file name: new name preferred, old name as fallback --- */
+    {
+        struct { int n, o; const char *want; } cases[] = { {1,0,"ZeroSpeedMod.ini"}, {1,1,"ZeroSpeedMod.ini"}, {0,1,"ZeroMenuSpeed.ini"}, {0,0,"ZeroSpeedMod.ini"} };
+        for (int k = 0; k < 4; k++) {
+            g_have_new = cases[k].n; g_have_old = cases[k].o;
+            init_paths(0);
+            int ok = strstr(g_ini, cases[k].want) != 0;
+            printf("ini: new=%d old=%d -> %s %s\n", cases[k].n, cases[k].o, g_ini, ok ? "" : "(!)");
+            if (!ok) fail = 1;
+        }
     }
     /* --- turbo overlay hidden: decode the patched jump --- */
     {

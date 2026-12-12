@@ -1,6 +1,6 @@
 /*
  * Crash logger: a vectored exception handler that appends fatal-looking exceptions
- * (access violation, illegal instruction, stack overflow, ...) to ZeroMenuSpeed_crash.log
+ * (access violation, illegal instruction, stack overflow, ...) to ZeroSpeedMod_crash.log
  * with the faulting address, its module, registers and the exe return addresses found
  * on the stack. It never handles the exception: the game behaves exactly as before.
  */
@@ -132,7 +132,7 @@ void zms_crashlog_start(const char *dir) {
             g_text_hi = g_text_lo + *(u32 *)(sh + 8);
         }
     while (*s) *p++ = *s++;
-    s = "ZeroMenuSpeed_crash.log"; while ((*p++ = *s++));
+    s = "ZeroSpeedMod_crash.log"; while ((*p++ = *s++));
     g_buf = VirtualAlloc(0, 0x4000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     AddVectoredExceptionHandler(1, handler);
 }

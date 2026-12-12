@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Speedmod 設定</title>
+<title>ZeroSpeedMod 設定</title>
 <style>
   :root {
     --bg: #0f1216;
@@ -154,7 +154,7 @@
 </head>
 <body>
 <header>
-  <div class="brand"><b>Speedmod</b><span>英雄伝説 零の軌跡 · 設定</span></div>
+  <div class="brand"><b>ZeroSpeedMod</b><span>英雄伝説 零の軌跡 · 設定</span></div>
   <div class="file"><span class="dot" id="dot"></span><span class="name" id="fname">ini 未読み込み（初期値を表示中）</span></div>
   <div class="spacer"></div>
   <button id="btnOpen" title="">iniを開く</button>
@@ -180,14 +180,14 @@
   <div class="grid" id="grid"></div>
 
   <footer>
-    設定はゲームの再起動後に反映されます。保存先はゲームフォルダの <b>ZeroMenuSpeed.ini</b> です。<br>
+    設定はゲームの再起動後に反映されます。保存先はゲームフォルダの <b>ZeroSpeedMod.ini</b> です（旧名の ZeroMenuSpeed.ini も開けます）。<br>
     コメントや、この画面にない行は、iniの中にそのまま残ります。
   </footer>
 </main>
 
 <div id="tip"></div>
 <div id="toast"></div>
-<div id="drop">ZeroMenuSpeed.ini をここにドロップ</div>
+<div id="drop">ZeroSpeedMod.ini をここにドロップ</div>
 <input type="file" id="filein" accept=".ini,text/plain" hidden>
 
 <script>
@@ -254,7 +254,7 @@ const SCHEMA = [
       desc: "交換屋や改造屋などのショップを出るときにゲームが落ちる不具合の修正です。フェードを速くすると起きやすくなる、元のゲームの確認漏れを直しています。",
       note: "オンのままにしておくことをおすすめします。" },
     { key: "Debug.CrashLog", type: "bool", def: true, name: "クラッシュの記録",
-      desc: "ゲームが落ちたときに、落ちた場所などを ZeroMenuSpeed_crash.log に書き出します。それ以外のときはゲームの動作に影響しません。" },
+      desc: "ゲームが落ちたときに、落ちた場所などを ZeroSpeedMod_crash.log に書き出します。それ以外のときはゲームの動作に影響しません。" },
     { key: "Debug.Profile", type: "bool", def: false, name: "調査モード",
       desc: "Modの開発用の記録機能です。F5〜F7キーで、動いている処理の記録をとります。普段はオフにしてください（オンの間はCPUを少し余分に使います）。" },
   ]},
@@ -525,7 +525,7 @@ function toast(msg) {
 /* ---------------- file access ---------------- */
 const hasFS = "showOpenFilePicker" in window;
 const DB = {
-  open() { return new Promise((res, rej) => { const r = indexedDB.open("speedmod-settings", 1); r.onupgradeneeded = () => r.result.createObjectStore("h"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  open() { return new Promise((res, rej) => { const r = indexedDB.open("zerospeedmod-settings", 1); r.onupgradeneeded = () => r.result.createObjectStore("h"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
   async put(v) { try { const db = await this.open(); db.transaction("h", "readwrite").objectStore("h").put(v, "ini"); } catch (e) {} },
   async get() { try { const db = await this.open(); return await new Promise(res => { const q = db.transaction("h").objectStore("h").get("ini"); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (e) { return null; } },
 };
@@ -534,7 +534,7 @@ async function openFile() {
   if (dirty && !confirm("保存していない変更があります。破棄して開きますか？")) return;
   if (hasFS) {
     try {
-      const [h] = await showOpenFilePicker({ types: [{ description: "Speedmod 設定", accept: { "text/plain": [".ini"] } }] });
+      const [h] = await showOpenFilePicker({ types: [{ description: "ZeroSpeedMod 設定", accept: { "text/plain": [".ini"] } }] });
       await useHandle(h);
       DB.put(h);
     } catch (e) { if (e.name !== "AbortError") toast("開けませんでした: " + e.message); }
@@ -573,7 +573,7 @@ async function save() {
   }
   if (hasFS) {
     try {
-      const h = await showSaveFilePicker({ suggestedName: "ZeroMenuSpeed.ini", types: [{ description: "Speedmod 設定", accept: { "text/plain": [".ini"] } }] });
+      const h = await showSaveFilePicker({ suggestedName: "ZeroSpeedMod.ini", types: [{ description: "ZeroSpeedMod 設定", accept: { "text/plain": [".ini"] } }] });
       const w = await h.createWritable(); await w.write(new TextEncoder().encode(text)); await w.close();
       fileHandle = h; fileName = h.name; iniText = text; DB.put(h);
       document.getElementById("fname").textContent = h.name; setDirty(false);
@@ -581,10 +581,10 @@ async function save() {
       return;
     } catch (e) { if (e.name === "AbortError") return; }
   }
-  const a = el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "ZeroMenuSpeed.ini" });
+  const a = el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "ZeroSpeedMod.ini" });
   document.body.append(a); a.click(); a.remove();
   iniText = text; setDirty(false);
-  toast("ZeroMenuSpeed.ini をダウンロードしました。ゲームフォルダに上書きしてください");
+  toast("ZeroSpeedMod.ini をダウンロードしました。ゲームフォルダに上書きしてください");
 }
 function resetDefaults() {
   for (const item of ALL) values[item.key] = clone(item.def);
@@ -633,7 +633,7 @@ setDirty(false);
   }
 })();
 
-window.__speedmod = { Ini, parseValue, formatValue, BY_KEY, values: () => values, buildText, loadFromText };
+window.__zsm = { Ini, parseValue, formatValue, BY_KEY, values: () => values, buildText, loadFromText };
 </script>
 </body>
 </html>

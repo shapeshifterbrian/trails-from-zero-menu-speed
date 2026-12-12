@@ -1,4 +1,4 @@
-# Speedmod – Trails from Zero
+# ZeroSpeedMod – Trails from Zero
 
 Speeds up the menu open/close animations in **The Legend of Heroes: Trails from Zero** (Steam, PC),
 the casino poker minigame and the notebook, and lets you pick a faster turbo (high speed mode)
@@ -12,32 +12,36 @@ The game's turbo mode does not affect menus; this mod does, without touching any
 - The game executable is not modified; the change is applied in memory at startup
 - Speeds up the casino poker minigame (default 3×) and the notebook: page flips, open/close, tab switching (default 2.5×)
 - Hides the high speed mode (turbo) indicator in the top right
-- Settings GUI: `Speedmod Settings.html` edits the ini in your browser, with a description for every option
+- Settings GUI: `ZeroSpeedMod Settings.html` edits the ini in your browser, with a description for every option
 - Switch the turbo factor while playing with **F6** or the controller's **L3** (default 2× ⇄ 4×), with no sound or on-screen indicator
 - Raises the turbo factor limit (field and battle) from 6× to 16× by default; pick the factor in the game's own settings
 - Speed and individual targets are configurable via an `.ini` file
 
 ## Install
 
-1. Download `ZeroMenuSpeed.zip` from [Releases](../../releases).
+1. Download `ZeroSpeedMod.zip` from [Releases](../../releases).
 2. In Steam, right-click the game → **Manage** → **Browse local files**.
-3. Copy `xinput9_1_0.dll`, `ZeroMenuSpeed.ini` and (optionally) `Speedmod Settings.html` into that folder (next to the game's `.exe`).
+3. Copy `xinput9_1_0.dll`, `ZeroSpeedMod.ini` and (optionally) `ZeroSpeedMod Settings.html` into that folder (next to the game's `.exe`).
 4. Start the game.
 
-A `ZeroMenuSpeed.log` file is written next to the DLL. If its last line reads
+A `ZeroSpeedMod.log` file is written next to the DLL. If its last line reads
 `done: 6 menu site(s), 2 turbo setting(s), 2 minigame loop(s), 10 fix(es) patched`, the mod is active.
 
 Then open the game's **Settings → Game → Turbo** and raise the field / battle turbo factor.
 
-To uninstall, delete `xinput9_1_0.dll` and `ZeroMenuSpeed.ini`.
+To uninstall, delete `xinput9_1_0.dll` and `ZeroSpeedMod.ini`.
+
+Upgrading from the earlier name (ZeroMenuSpeed): an existing `ZeroMenuSpeed.ini` is still read
+when there is no `ZeroSpeedMod.ini`, so your settings keep working. You can rename it to
+`ZeroSpeedMod.ini` at any time.
 
 ## Configuration
 
-Open `Speedmod Settings.html` in Edge or Chrome, click **iniを開く** (open) and pick
-`ZeroMenuSpeed.ini`. Change the options and click **保存** (save): the file is updated in
+Open `ZeroSpeedMod Settings.html` in Edge or Chrome, click **iniを開く** (open) and pick
+`ZeroSpeedMod.ini`. Change the options and click **保存** (save): the file is updated in
 place, keeping its comments. Hover over an option to see what it does. In browsers without the
 File System Access API (Firefox), saving downloads the ini instead. You can also edit
-`ZeroMenuSpeed.ini` by hand:
+`ZeroSpeedMod.ini` by hand:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -58,7 +62,7 @@ File System Access API (Firefox), saving downloads the ini instead. You can also
 | `[TurboToggle] PadButtons` | `L3` | Controller button(s), e.g. `L3` or `BACK+RB`. Hidden from the game while held. Empty = off |
 | `[Display] HideTurboOverlay` | `1` | Hides the high speed mode indicator in the top right |
 | `[Fix] ShopNameWindow` | `1` | Fixes a crash when leaving some shops (see below). Keep it on |
-| `[Debug] CrashLog` | `1` | Writes `ZeroMenuSpeed_crash.log` if the game crashes; no effect otherwise |
+| `[Debug] CrashLog` | `1` | Writes `ZeroSpeedMod_crash.log` if the game crashes; no effect otherwise |
 | `[Debug] Profile` | `0` | `1` enables the sampling profiler (see below) |
 | `[Turbo] MaxFactor` | `16` | Highest turbo factor offered in the game's settings (game default: 6). `6` or lower keeps the original range. Max 64 |
 
@@ -152,7 +156,7 @@ window when the pointer is null, so the name is simply not drawn for that frame.
 ### Crash log
 
 With `[Debug] CrashLog=1` a vectored exception handler appends access violations and similar
-fatal exceptions to `ZeroMenuSpeed_crash.log`: the faulting address and module, the
+fatal exceptions to `ZeroSpeedMod_crash.log`: the faulting address and module, the
 registers, and the exe return addresses on the stack. It never handles the exception, so the
 game behaves exactly as without it.
 
@@ -162,7 +166,7 @@ game behaves exactly as without it.
 loops. About once per millisecond it suspends the game's main thread, records the instruction
 pointer and the return addresses on its stack, and resumes it. While the thread is suspended it
 only reads memory, so it cannot deadlock the game. Press **F5**, **F6** or **F7** once to start a
-labelled recording and the same key again to append the counts to `ZeroMenuSpeed_profile.log`.
+labelled recording and the same key again to append the counts to `ZeroSpeedMod_profile.log`.
 
 ## Building from source
 
@@ -195,35 +199,37 @@ NIS America or PH3 Games. Use at your own risk. No game files are distributed he
 - カジノのポーカー（初期値 3倍）と手帳（ページめくり・開閉・タブ切り替え、初期値 2.5倍）を速くします
 - ターボ（ハイスピードモード）倍率の上限を、6倍から16倍（初期値）に引き上げます。倍率はゲームの設定画面で選びます
 - 画面右上のハイスピードモード（ターボ）の表示を消します
-- 設定画面（`Speedmod Settings.html`）で、すべての項目をブラウザから変更できます
+- 設定画面（`ZeroSpeedMod Settings.html`）で、すべての項目をブラウザから変更できます
 - **F6** キーかコントローラーの **L3** で、プレイ中にターボ倍率を切り替えられます（初期値 2倍 ⇄ 4倍、音や表示はなし）
 - ゲームのexeは書き換えません（起動時にメモリ上で変更します）
 - 速さや対象の項目は、iniファイルで変更できます
 
 ### 導入
 
-1. [Releases](../../releases) から `ZeroMenuSpeed.zip` をダウンロードします。
+1. [Releases](../../releases) から `ZeroSpeedMod.zip` をダウンロードします。
 2. Steamでゲームを右クリックし、「管理」→「ローカルファイルを閲覧」を開きます。
-3. `xinput9_1_0.dll` と `ZeroMenuSpeed.ini` を、exeと同じフォルダにコピーします。
+3. `xinput9_1_0.dll` と `ZeroSpeedMod.ini` を、exeと同じフォルダにコピーします。
 4. ゲームを起動します。
 
-同じフォルダにできる `ZeroMenuSpeed.log` の最後の行が
+同じフォルダにできる `ZeroSpeedMod.log` の最後の行が
 `done: 6 menu site(s), 2 turbo setting(s), 2 minigame loop(s), 10 fix(es) patched` なら、Modは有効になっています。
 そのあと、ゲームの設定画面（ゲーム → ターボ）で、フィールドと戦闘のターボ倍率を上げてください。
+
+旧名（ZeroMenuSpeed）のときの `ZeroMenuSpeed.ini` も、`ZeroSpeedMod.ini` がなければそのまま読み込まれます。
 
 外すときは、追加した2つのファイルを削除してください。
 
 ### 設定
 
-`Speedmod Settings.html` をゲームフォルダに置いてEdgeかChromeで開き、「iniを開く」で `ZeroMenuSpeed.ini` を選ぶと、画面から設定を変えて保存できます。
+`ZeroSpeedMod Settings.html` をゲームフォルダに置いてEdgeかChromeで開き、「iniを開く」で `ZeroSpeedMod.ini` を選ぶと、画面から設定を変えて保存できます。
 項目にマウスを乗せると、何が変わるかの説明が出ます。iniを直接編集することもできます。
 
-`ZeroMenuSpeed.ini` の `Multiplier` で倍率を変えられます（初期値 2.5、1.0 で元の速さ）。
+`ZeroSpeedMod.ini` の `Multiplier` で倍率を変えられます（初期値 2.5、1.0 で元の速さ）。
 `[Targets]` の各項目を `0` にすると、その部分は元の速さのままになります。
 戦闘中のメニューのフェードも速くしたくない場合は、`WindowFade=0` にしてください。
 `[TurboToggle]` で、切り替える倍率（`Factors=2,4`）、対象（`Apply=both`）、キー（`Key=F6`）、コントローラーのボタン（`PadButtons=L3`）を変えられます。
 `[Fix]` の `ShopNameWindow=1` は、一部のショップ（交換屋、改造屋など）を出るときに落ちる不具合の修正です。有効のままにしてください。
-ゲームが落ちたときは `ZeroMenuSpeed_crash.log` に記録されます（`[Debug] CrashLog`）。
+ゲームが落ちたときは `ZeroSpeedMod_crash.log` に記録されます（`[Debug] CrashLog`）。
 `[MiniGame]` の `PokerSpeed` と `NotebookSpeed` で、ポーカーと手帳の速さを変えられます（1.0 で元の速さ、最大 10）。
 `[Turbo]` の `MaxFactor` で、設定画面で選べるターボ倍率の上限を変えられます（初期値 16、最大 64、6以下で元の範囲）。
 倍率を大きくするほど1フレームあたりの処理が増えるため、PCによってはカクつくことがあります。

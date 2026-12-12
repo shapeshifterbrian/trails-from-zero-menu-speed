@@ -7,7 +7,7 @@ mkdir -p build
 llvm-dlltool -m i386:x86-64 -d src/kernel32.def -l build/kernel32.lib
 llvm-dlltool -m i386:x86-64 -d src/user32.def -l build/user32.lib
 clang --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -fno-stack-protector \
-      -mno-stack-arg-probe -Wall -Wextra -c src/zero_menu_speed.c -o build/zms.obj
+      -mno-stack-arg-probe -Wall -Wextra -c src/zero_speed_mod.c -o build/zms.obj
 clang --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -fno-stack-protector \
       -mno-stack-arg-probe -Wall -Wextra -c src/profiler.c -o build/prof.obj
 clang --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -fno-stack-protector \
